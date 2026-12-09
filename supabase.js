@@ -1,4 +1,4 @@
-/* ============ SUPABASE FULL REALTIME SYNC — BAYS / JBHAS ============ */
+/* ============ SUPABASE FULL SYNC + WITHDRAWALS — BAYS / JBHAS ============ */
 (function () {
   const SUPABASE_URL = 'https://umfkdvhkptbttntvbpku.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_BYOY9IRk3-NS3L9jtF3rGQ_lACmG2j5';
@@ -41,6 +41,7 @@
 
     await Promise.all([
       syncOrders(sbc, user),
+      syncWithdrawals(sbc),
       syncPosts(sbc),
       syncStatuses(sbc),
       syncMessages(sbc)
@@ -59,7 +60,9 @@
         .order('created_at', { ascending: false })
         .limit(50);
 
-      if (user?.id) q = q.eq('user_id', user.id);
+      if (user?.id && user?.email !== 'bendjyjerome3@gmail.com') {
+        q = q.eq('user_id', user.id);
+      }
 
       const { data, error } = await q;
       if (!error && Array.isArray(data)) {
@@ -71,6 +74,30 @@
           htg: Number(r.htg_amount || 0),
           m: r.method,
           r: r.reference_code,
+          ph: r.phone,
+          s: r.status || 'pending',
+          d: r.created_at ? new Date(r.created_at).toLocaleString() : ''
+        }));
+      }
+    } catch {}
+  }
+
+  async function syncWithdrawals(sbc) {
+    if (!sbc || !window.D) return;
+    try {
+      const { data, error } = await sbc
+        .from('withdrawals')
+        .select('id, user_id, handle, htg_amount, method, phone, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+      if (!error && Array.isArray(data)) {
+        window.D.withdrawals = data.map(r => ({
+          id: r.id,
+          userId: r.user_id,
+          by: r.handle,
+          htg: Number(r.htg_amount || 0),
+          m: r.method,
           ph: r.phone,
           s: r.status || 'pending',
           d: r.created_at ? new Date(r.created_at).toLocaleString() : ''
@@ -238,7 +265,88 @@
       };
     }
 
-    // 2. Statu (tèks & foto)
+    // 2. Retrè Kreyatè (NatCash / MonCash)
+    window.jbRequestWithdraw = async function (htgAmount, method, phone) {
+      const amt = Number(htgAmount || 0);
+      const cleanPhone = String(phone || '').trim();
+      const cleanMethod = String(method || 'NatCash').trim();
+      if (!amt || amt <= 0 || !cleanPhone) return { ok: false, error: 'Montan oswa nimewo envalid' };
+
+      const { data: authData } = await sbc.auth.getUser();
+      const uid = authData?.user?.id;
+      const handle = window.D?.me?.handle || '@mwen';
+      if (!uid) return { ok: false, error: 'Konekte anvan ou mande retrè' };
+
+      const { data: inserted, error } = await sbc
+        .from('withdrawals')
+        .insert({
+          user_id: uid,
+          handle,
+          htg_amount: amt,
+          method: cleanMethod,
+          phone: cleanPhone,
+          status: 'pending'
+        })
+        .select()
+        .maybeSingle();
+
+      if (error) return { ok: false, error: error.message };
+      await syncWithdrawals(sbc);
+      if (typeof window.save === 'function') window.save();
+      if (typeof window.renderAll === 'function') window.renderAll();
+      return { ok: true, data: inserted };
+    };
+
+    // Valide oswa rejte yon demand retrè (Admin sèlman)
+    window.jbActWithdraw = async function (id, paid) {
+      const item = (window.D?.withdrawals || []).find(w => w.id === id);
+      const newStatus = paid ? 'paid' : 'rejected';
+
+      const { error } = await sbc
+        .from('withdrawals')
+        .update({ status: newStatus, updated_at: new Date().toISOString() })
+        .eq('id', id);
+
+      if (!error && paid && item?.userId) {
+        const { data: prof } = await sbc
+          .from('profiles')
+          .select('earn')
+          .eq('id', item.userId)
+          .maybeSingle();
+
+        if (prof) {
+          const nextEarn = Math.max(0, Number(prof.earn || 0) - Number(item.htg || 0));
+          await sbc
+            .from('profiles')
+            .update({ earn: nextEarn, updated_at: new Date().toISOString() })
+            .eq('id', item.userId);
+        }
+      }
+
+      await syncWithdrawals(sbc);
+      if (typeof window.save === 'function') window.save();
+      if (typeof window.renderAll === 'function') window.renderAll();
+    };
+
+    // Hook otomatik si gen yon fonksyon retrè nan index.html (wReq / withdraw)
+    const origWReq = window.wReq || window.withdraw;
+    if (typeof origWReq === 'function') {
+      const wrapped = async function (...args) {
+        const res = origWReq.apply(this, args);
+        try {
+          const latest = (window.D?.withdraws || window.D?.withdrawals || [])[0];
+          if (latest && !latest._synced) {
+            latest._synced = true;
+            await window.jbRequestWithdraw(latest.htg || latest.amt, latest.m || latest.method, latest.ph || latest.phone);
+          }
+        } catch {}
+        return res;
+      };
+      if (window.wReq) window.wReq = wrapped;
+      if (window.withdraw) window.withdraw = wrapped;
+    }
+
+    // 3. Statu (tèks & foto)
     const origStAdd = window.stAdd;
     if (typeof origStAdd === 'function') {
       window.stAdd = async function (o) {
@@ -261,7 +369,7 @@
       };
     }
 
-    // 3. Mesaj an tan reyèl (chat & gwoup)
+    // 4. Mesaj an tan reyèl (chat & gwoup)
     const origSendM = window.sendM;
     if (typeof origSendM === 'function') {
       window.sendM = async function () {
@@ -279,7 +387,7 @@
       };
     }
 
-    // 4. Live (mete pòs LIVE sou bazdone lè kòmanse ak retire l lè fini)
+    // 5. Live
     const origStartLive = window.startLive;
     if (typeof origStartLive === 'function') {
       window.startLive = async function (mode) {
@@ -320,7 +428,7 @@
       };
     }
 
-    // 5. Abònman Realtime pou lòt itilizatè yo wè chanjman an dirèk
+    // 6. Abònman Realtime
     try {
       sbc
         .channel('jbhas-realtime')
@@ -329,6 +437,9 @@
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'statuses' }, () => {
           syncStatuses(sbc);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawals' }, () => {
+          syncWithdrawals(sbc);
         })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
           const row = payload?.new;
