@@ -170,7 +170,7 @@ input,select{width:100%;background:#0004;border:1px solid #fff3;border-radius:12
   <input type="file" id="sfile" accept="image/*,video/*" hidden>
 </div>
 <script>
-/* ============ KONFIGIRASYON (chanje valè yo isit la) ============ */
+/* ============ KONFIGIRASYON ============ */
 const CFG={
   JB_HTG:0.05,
   CREATOR:0.30,
@@ -202,9 +202,10 @@ const GR=['linear-gradient(160deg,#ff5c7a,#5a1e8c)','linear-gradient(160deg,#3de
 const $=s=>document.querySelector(s),S=$('#sheet');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>Math.round(n).toLocaleString('en-US'),htg=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
-const DEF={me:{handle:'@mwen'},wallet:0,orders:[],wd:[],earn:{},admin:0,stars:{},follow:{},liked:{},saved:{},com:{},notif:[],
+const DEF={me:{handle:'@mwen',email:''},wallet:0,orders:[],wd:[],earn:{},admin:0,stars:{},follow:{},liked:{},saved:{},com:{},notif:[],
   msgs:{},groups:[],status:[],sviews:{},sseen:{},views:{},unread:0,myFans:0,welcomed:0};
 let D;try{D=Object.assign({},DEF,JSON.parse(localStorage.getItem('jbhas')||'{}'))}catch{D={...DEF}}
+D.me=Object.assign({handle:'@mwen',email:''},D.me||{});
 const save=()=>{try{localStorage.setItem('jbhas',JSON.stringify(D))}catch{toast('Memwa aparèy la plen')}};
 D.set=Object.assign({priv:false,dmWho:'all',comWho:'all',showViews:true,nLike:true,nCom:true,nMsg:true,nLive:true,nGift:true,autoplay:true,blocked:[],bio:''},D.set||{});
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)};
@@ -236,6 +237,64 @@ const tagify=s=>esc(s).replace(/#\w+/g,m=>`<span class="tag">${m}</span>`);
 const starOn=u=>D.stars[u]&&D.stars[u]>Date.now();
 const coms=id=>D.com[id]||[];
 if(!D.welcomed){D.welcomed=1;D.notif.unshift({t:'Byenveni sou JBHAS 🎉 Voye mesaj, kreye gwoup, pataje statu ak ale live ak zanmi ou yo.',ts:Date.now()});D.unread=1;save()}
+/* ============ KONT: KREYE KONT / KONEKTE / DEKONEKTE ============ */
+function authSheet(mode='login'){
+  const isReg=mode==='register';
+  const sbReady=!!(window.SBC&&window.SBC.auth);
+  sheet(isReg?'Kreye yon kont':'Konekte sou JBHAS',`
+    <div class="tb">
+      <button class="${!isReg?'on':''}" onclick="authSheet('login')">Konekte</button>
+      <button class="${isReg?'on':''}" onclick="authSheet('register')">Kreye kont</button>
+    </div>
+    <div class="card">
+      ${D.me.email?`Konekte kounye a kòm: <b>${esc(D.me.email)}</b> (${esc(D.me.handle)})`:`Kont aktif sou aparèy la: <b>${esc(D.me.handle)}</b>`}
+      <div class="muted" style="margin-top:4px">${sbReady?'Sèvè Supabase konekte ✅':'Mòd lokal / Supabase ap chaje'}</div>
+    </div>
+    ${isReg?`<input id="au_h" placeholder="Non itilizatè (egzanp: @bendjy)" maxlength="21" value="${esc(D.me.handle)}">`:''}
+    <input id="au_e" type="email" placeholder="Adrès imèl ou" autocomplete="email" value="${esc(D.me.email||'')}">
+    <input id="au_p" type="password" placeholder="Modpas (omwen 6 karaktè)" autocomplete="${isReg?'new-password':'current-password'}">
+    <button class="btn" onclick="${isReg?'doRegister()':'doLogin()'}">${isReg?'Kreye kont mwen':'Konekte'}</button>
+    ${D.me.email?`<button class="btn alt" onclick="doLogout()">Dekonekte</button>`:''}
+  `);
+}
+async function doLogin(){
+  const email=($('#au_e')?.value||'').trim(),password=$('#au_p')?.value||'';
+  if(!email||!password)return toast('Mete imèl ak modpas ou');
+  if(window.SBC?.auth){
+    const {data,error}=await window.SBC.auth.signInWithPassword({email,password});
+    if(error)return toast(error.message);
+    D.me.email=data.user?.email||email;
+  }else{
+    D.me.email=email;
+  }
+  save();renderAll();closeS();toast('Konekte avèk siksè ✅');
+}
+async function doRegister(){
+  const rawH=($('#au_h')?.value||D.me.handle).replace(/[^\w]/g,'').slice(0,20);
+  const email=($('#au_e')?.value||'').trim(),password=$('#au_p')?.value||'';
+  if(!email||password.length<6)return toast('Mete imèl ak modpas (6+ karaktè)');
+  if(rawH)D.me.handle='@'+rawH;
+  if(window.SBC?.auth){
+    const {data,error}=await window.SBC.auth.signUp({
+      email,password,options:{data:{handle:D.me.handle}}
+    });
+    if(error)return toast(error.message);
+    D.me.email=data.user?.email||email;
+    save();renderAll();closeS();
+    toast(data.session?'Kont kreye ✅':'Kont kreye — tcheke imèl ou pou konfime ✅');
+    return;
+  }
+  D.me.email=email;
+  save();renderAll();closeS();toast('Kont kreye ✅');
+}
+async function doLogout(){
+  if(window.SBC?.auth){
+    try{await window.SBC.auth.signOut()}catch{}
+  }
+  D.me.email='';
+  D.me.handle='@mwen';
+  save();renderAll();closeS();toast('Ou dekonekte');
+}
 /* ============ FEED ============ */
 const seenV=new Set();
 const io=new IntersectionObserver(es=>es.forEach(e=>{
@@ -490,7 +549,7 @@ function profile(u){
   const lk=ps.reduce((s,p)=>s+p.likes+(D.liked[p.id]?1:0),0),vw=ps.reduce((s,p)=>s+views(p),0);
   const e=D.earn[me]||0;
   const grid=ps.map(p=>`<button class="tl" onclick="go(${p.id})" style="background:${p.g||'#222'}">${p.src?`<video src="${p.src}" muted playsinline></video>`:`<span>${esc((p.text||'').slice(0,40))}</span>`}<em>👁 ${fmt(views(p))}</em></button>`).join('');
-  sheet(mine?'Pwofil mwen':'Pwofil',`<div class="ph">${avat(u,76)}<b style="font-size:18px">${esc(u)}${starOn(u)?'<span class="star">⭐ Sipòtè</span>':''}</b>${mine?`<p class="muted">${esc(D.set.bio||'Poko gen bio')}</p><button class="btn alt" style="width:auto;padding:8px 16px;margin-top:4px" onclick="setS()">⚙️ Paramèt</button>`:''}</div>
+  sheet(mine?'Pwofil mwen':'Pwofil',`<div class="ph">${avat(u,76)}<b style="font-size:18px">${esc(u)}${starOn(u)?'<span class="star">⭐ Sipòtè</span>':''}</b>${mine?`${D.me.email?`<p class="muted">${esc(D.me.email)}</p>`:''}<p class="muted">${esc(D.set.bio||'Poko gen bio')}</p><button class="btn alt" style="width:auto;padding:8px 16px;margin-top:4px" onclick="setS()">⚙️ Paramèt</button>`:''}</div>
   <div class="pst"><button onclick="ulist('Abone','${u}',1)"><b>${fmt(fers)}</b><span>Abone</span></button><button onclick="ulist('Swiv','${u}',0)"><b>${fmt(fing)}</b><span>Swiv</span></button><button onclick="ulist('Like','${u}',2)"><b>${fmt(lk)}</b><span>Like</span></button><div><b>${fmt(vw)}</b><span>Views</span></div></div>
   ${mine?`<div class="card">💎 JB: <b>${num(D.wallet)}</b><br>💰 Rekonpans: <b>${htg(e)}</b><br><span class="muted">Retrè minimòm: ${htg(CFG.MIN_WD)}</span></div>
   <div class="row"><button class="btn" onclick="packs()">Achte JB</button><button class="btn alt" onclick="wd()">Retire lajan</button></div><button class="btn alt" onclick="orders()">Kòmand mwen yo</button>`
@@ -522,6 +581,11 @@ function setS(){
   const who=[['all','Tout moun'],['follow','Moun mwen swiv yo'],['none','Pesonn']];
   sheet('⚙️ Paramèt',`
   <div class="sec">Kont</div>
+  ${D.me.email
+    ?`<button class="r" onclick="authSheet('login')"><div>Konekte ak lòt kont<div class="muted">${esc(D.me.email)}</div></div><span>›</span></button>
+      <button class="r" onclick="doLogout()"><div style="color:var(--accent)">Dekonekte</div><span>›</span></button>`
+    :`<button class="r" onclick="authSheet('register')"><div>Kreye yon kont<div class="muted">Anrejistre ak imèl ak modpas</div></div><span>›</span></button>
+      <button class="r" onclick="authSheet('login')"><div>Konekte<div class="muted">Antre nan kont ou ki deja egziste</div></div><span>›</span></button>`}
   <button class="r" onclick="ren()"><div>Non itilizatè<div class="muted">${esc(D.me.handle)}</div></div><span>›</span></button>
   <button class="r" onclick="editBio()"><div>Bio<div class="muted">${esc(D.set.bio||'Ajoute yon ti deskripsyon')}</div></div><span>›</span></button>
   <div class="sec">Konfidansyalite</div>
@@ -603,7 +667,7 @@ let tp=0;$('#logo').onclick=()=>{if(++tp>=5){tp=0;if(prompt('PIN admin')===CFG.P
 function admin(){
   const cr=Object.entries(D.earn).map(([u,v])=>`<div class="r"><div>${esc(u)}</div><span>${htg(v)}</span></div>`).join('')||'<p class="muted">Pa gen kreyatè ankò.</p>';
   const od=D.orders.map(o=>`<div class="card"><b>${num(o.jb)} JB</b> · ${htg(o.htg)} · ${CFG.PAY[o.m].n}<br>${esc(o.by)} · ref: ${esc(o.r)} · tel: ${esc(o.ph)}<br><span class="muted">${o.d} · ${o.s}</span>${o.s==='pending'?`<div class="row"><button class="btn" onclick="oAct(${o.id},1)">Apwouve</button><button class="btn alt" onclick="oAct(${o.id},0)">Rejte</button></div>`:''}</div>`).join('')||'<p class="muted">Pa gen kòmand.</p>';
-  const w=D.wd.map(x=>`<div class="card"><b>${htg(x.a)}</b> · ${CFG.PAY[x.m].n} ${esc(x.n)}<br>${esc(x.by)} · <span class="muted">${x.d} · ${x.s}</span>${oAct?`<button class="btn" onclick="wAct(${x.id})">Make peye</button>`:''}</div>`).join('')||'<p class="muted">Pa gen retrè.</p>';
+  const w=D.wd.map(x=>`<div class="card"><b>${htg(x.a)}</b> · ${CFG.PAY[x.m].n} ${esc(x.n)}<br>${esc(x.by)} · <span class="muted">${x.d} · ${x.s}</span>${x.s==='pending'?`<button class="btn" onclick="wAct(${x.id})">Make peye</button>`:''}</div>`).join('')||'<p class="muted">Pa gen retrè.</p>';
   sheet('Admin',`<div class="card">Kont admin (70% kado + 50% etwal): <b>${htg(D.admin)}</b></div><button class="btn alt" onclick="testJB()">+ Ajoute JB tès sou kont mwen</button><h3 style="margin:14px 0 0">Kòmand JB</h3>${od}<h3 style="margin:14px 0 0">Retrè</h3>${w}<h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`)}
 function oAct(id,ok){const o=D.orders.find(x=>x.id===id);o.s=ok?'ok':'no';if(ok&&o.by===D.me.handle)D.wallet+=o.jb;save();renderAll();admin()}
 function wAct(id){D.wd.find(x=>x.id===id).s='peye';save();admin()}
