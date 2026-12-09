@@ -1,4 +1,4 @@
-/* ============ SUPABASE SYNC + PEMAN JB — BAYS / JBHAS ============ */
+/* ============ SUPABASE FULL REALTIME SYNC — BAYS / JBHAS ============ */
 (function () {
   const SUPABASE_URL = 'https://umfkdvhkptbttntvbpku.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_BYOY9IRk3-NS3L9jtF3rGQ_lACmG2j5';
@@ -39,7 +39,12 @@
       }
     } catch {}
 
-    await syncOrders(sbc, user);
+    await Promise.all([
+      syncOrders(sbc, user),
+      syncPosts(sbc),
+      syncStatuses(sbc),
+      syncMessages(sbc)
+    ]);
 
     if (typeof window.save === 'function') window.save();
     if (typeof window.renderAll === 'function') window.renderAll();
@@ -54,9 +59,7 @@
         .order('created_at', { ascending: false })
         .limit(50);
 
-      if (user?.id) {
-        q = q.eq('user_id', user.id);
-      }
+      if (user?.id) q = q.eq('user_id', user.id);
 
       const { data, error } = await q;
       if (!error && Array.isArray(data)) {
@@ -76,25 +79,104 @@
     } catch {}
   }
 
-  // Hook sou order() ak oAct() si yo egziste nan index.html
-  function wirePaymentHooks(sbc) {
-    if (!sbc || wirePaymentHooks._wired) return;
-    wirePaymentHooks._wired = true;
+  async function syncPosts(sbc) {
+    if (!sbc || !Array.isArray(window.VIDS)) return;
+    try {
+      const { data, error } = await sbc
+        .from('posts')
+        .select('id, handle, title_text, description, video_url, gradient, likes, views, is_live')
+        .order('created_at', { ascending: false })
+        .limit(40);
 
+      if (!error && Array.isArray(data)) {
+        const remote = data.map(r => ({
+          id: 'sb_' + r.id,
+          user: r.handle,
+          text: r.title_text || '',
+          desc: r.description || '',
+          src: r.video_url || undefined,
+          g: r.gradient || undefined,
+          likes: Number(r.likes || 0),
+          views: Number(r.views || 0),
+          live: !!r.is_live
+        }));
+        const localOnly = window.VIDS.filter(p => !String(p.id).startsWith('sb_'));
+        window.VIDS = [...localOnly, ...remote];
+        if (typeof window.renderAll === 'function') window.renderAll();
+      }
+    } catch {}
+  }
+
+  async function syncStatuses(sbc) {
+    if (!sbc || !window.D) return;
+    try {
+      const cutoff = new Date(Date.now() - 864e5).toISOString();
+      const { data, error } = await sbc
+        .from('statuses')
+        .select('id, handle, kind, body_text, media_url, gradient, created_at')
+        .gte('created_at', cutoff)
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+      if (!error && Array.isArray(data)) {
+        const remoteSt = data.map(r => ({
+          id: 'sbs_' + r.id,
+          user: r.handle,
+          kind: r.kind || 'text',
+          text: r.body_text || '',
+          src: r.media_url || undefined,
+          g: r.gradient || undefined,
+          ts: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+        }));
+        const localSt = (window.D.status || []).filter(s => !String(s.id).startsWith('sbs_'));
+        window.D.status = [...localSt, ...remoteSt];
+        if (typeof window.stories === 'function') window.stories();
+      }
+    } catch {}
+  }
+
+  async function syncMessages(sbc) {
+    if (!sbc || !window.D) return;
+    try {
+      const { data, error } = await sbc
+        .from('messages')
+        .select('id, room, sender, body, created_at')
+        .order('created_at', { ascending: true })
+        .limit(100);
+
+      if (!error && Array.isArray(data)) {
+        const grouped = {};
+        for (const r of data) {
+          if (!r.room) continue;
+          if (!grouped[r.room]) grouped[r.room] = [];
+          grouped[r.room].push({
+            f: r.sender,
+            t: r.body,
+            ts: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+          });
+        }
+        window.D.msgs = Object.assign({}, window.D.msgs || {}, grouped);
+        if (typeof window.drawM === 'function' && window.TH) window.drawM();
+      }
+    } catch {}
+  }
+
+  function wireHooks(sbc) {
+    if (!sbc || wireHooks._wired) return;
+    wireHooks._wired = true;
+
+    // 1. Peman JB + Admin
     const origOrder = window.order;
     if (typeof origOrder === 'function') {
       window.order = async function (n, m) {
-        const refEl = document.querySelector('#pr');
-        const phEl = document.querySelector('#pp');
-        const refVal = (refEl?.value || '').trim();
-        const phVal = (phEl?.value || '').trim();
-        const packsArr = window.PACKS || [];
-        const pack = packsArr[n - 1];
+        const refVal = (document.querySelector('#pr')?.value || '').trim();
+        const phVal = (document.querySelector('#pp')?.value || '').trim();
+        const pack = (window.PACKS || [])[n - 1];
         const meObj = window.D?.me || { handle: '@mwen' };
 
         origOrder.call(this, n, m);
-
         if (!refVal || !phVal || !pack) return;
+
         try {
           const { data: authData } = await sbc.auth.getUser();
           const uid = authData?.user?.id;
@@ -130,11 +212,11 @@
         const orderItem = (window.D?.orders || []).find(x => x.id === id);
         origOAct.call(this, id, ok);
         if (!orderItem) return;
+
         try {
-          const newStatus = ok ? 'ok' : 'no';
           await sbc
             .from('jb_orders')
-            .update({ status: newStatus, updated_at: new Date().toISOString() })
+            .update({ status: ok ? 'ok' : 'no', updated_at: new Date().toISOString() })
             .eq('id', id);
 
           if (ok && orderItem.userId) {
@@ -155,19 +237,135 @@
         } catch {}
       };
     }
+
+    // 2. Statu (tèks & foto)
+    const origStAdd = window.stAdd;
+    if (typeof origStAdd === 'function') {
+      window.stAdd = async function (o) {
+        origStAdd.call(this, o);
+        try {
+          const { data: authData } = await sbc.auth.getUser();
+          const uid = authData?.user?.id;
+          const handle = window.D?.me?.handle || '@mwen';
+          if (uid && o && o.kind !== 'vid') {
+            await sbc.from('statuses').insert({
+              user_id: uid,
+              handle,
+              kind: o.kind || 'text',
+              body_text: o.text || '',
+              media_url: o.kind === 'img' ? o.src : null,
+              gradient: o.g || null
+            });
+          }
+        } catch {}
+      };
+    }
+
+    // 3. Mesaj an tan reyèl (chat & gwoup)
+    const origSendM = window.sendM;
+    if (typeof origSendM === 'function') {
+      window.sendM = async function () {
+        const inputEl = document.querySelector('#mi');
+        const room = window.TH;
+        const sender = window.D?.me?.handle || '@mwen';
+        const body = (inputEl?.value || '').trim();
+
+        origSendM.call(this);
+        if (!room || !body) return;
+
+        try {
+          await sbc.from('messages').insert({ room, sender, body });
+        } catch {}
+      };
+    }
+
+    // 4. Live (mete pòs LIVE sou bazdone lè kòmanse ak retire l lè fini)
+    const origStartLive = window.startLive;
+    if (typeof origStartLive === 'function') {
+      window.startLive = async function (mode) {
+        await origStartLive.call(this, mode);
+        try {
+          const { data: authData } = await sbc.auth.getUser();
+          const uid = authData?.user?.id || null;
+          const handle = window.D?.me?.handle || '@mwen';
+          const label = ({ video: 'video', voice: 'vwa', game: 'jwèt' })[mode] || 'live';
+          const { data: inserted } = await sbc
+            .from('posts')
+            .insert({
+              user_id: uid,
+              handle,
+              title_text: '🔴 Live ' + label,
+              description: 'Mwen nan live kounye a #live',
+              gradient: (window.GR && window.GR[0]) || null,
+              is_live: true
+            })
+            .select()
+            .maybeSingle();
+          if (inserted) window._sbLivePostId = inserted.id;
+        } catch {}
+      };
+    }
+
+    const origEndLive = window.endLive;
+    if (typeof origEndLive === 'function') {
+      window.endLive = async function () {
+        const liveId = window._sbLivePostId;
+        window._sbLivePostId = null;
+        origEndLive.call(this);
+        if (liveId) {
+          try {
+            await sbc.from('posts').delete().eq('id', liveId);
+          } catch {}
+        }
+      };
+    }
+
+    // 5. Abònman Realtime pou lòt itilizatè yo wè chanjman an dirèk
+    try {
+      sbc
+        .channel('jbhas-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => {
+          syncPosts(sbc);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'statuses' }, () => {
+          syncStatuses(sbc);
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+          const row = payload?.new;
+          if (!row || !row.room || !window.D) return;
+          const msgObj = {
+            f: row.sender,
+            t: row.body,
+            ts: row.created_at ? new Date(row.created_at).getTime() : Date.now()
+          };
+          const list = window.D.msgs[row.room] || [];
+          const dup = list.some(m => m.f === msgObj.f && m.t === msgObj.t && Math.abs((m.ts || 0) - msgObj.ts) < 4000);
+          if (!dup) {
+            list.push(msgObj);
+            window.D.msgs[row.room] = list;
+            if (typeof window.save === 'function') window.save();
+            if (typeof window.TH !== 'undefined' && window.TH === row.room && typeof window.drawM === 'function') {
+              window.drawM();
+            } else if (row.sender !== window.D.me?.handle && typeof window.pushN === 'function') {
+              window.pushN(`Nouvo mesaj nan men ${row.sender}`, 'Msg');
+            }
+          }
+        })
+        .subscribe();
+    } catch {}
   }
 
   function initClient() {
     if (!window.supabase || !window.supabase.createClient) return;
     const sbc = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     window.SBC = sbc;
-    wirePaymentHooks(sbc);
+    wireHooks(sbc);
 
     sbc.auth.getSession().then(async ({ data }) => {
       if (data?.session?.user) {
         await syncUser(sbc, data.session.user);
       } else {
-        await syncOrders(sbc, null);
+        await Promise.all([syncOrders(sbc, null), syncPosts(sbc), syncStatuses(sbc)]);
       }
     }).catch(() => {});
 
