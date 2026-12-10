@@ -638,6 +638,48 @@
       }
     });
 
+    // Hook otomatik lè yon nouvo pòs / video ajoute nan window.VIDS
+    if (Array.isArray(window.VIDS) && !window.VIDS._sbWatched) {
+      window.VIDS._sbWatched = true;
+      const origPush = window.VIDS.push.bind(window.VIDS);
+      const origUnshift = window.VIDS.unshift.bind(window.VIDS);
+
+      const syncNewPost = async (item) => {
+        if (!item || item.isAd || String(item.id || '').startsWith('sb_')) return;
+        try {
+          const { data: authData } = await sbc.auth.getUser();
+          const uid = authData?.user?.id || null;
+          const handle = item.user || window.D?.me?.handle || '@mwen';
+          const { data: inserted } = await sbc
+            .from('posts')
+            .insert({
+              user_id: uid,
+              handle,
+              title_text: String(item.text || '').slice(0, 140),
+              description: String(item.desc || '').slice(0, 300),
+              video_url: item.src || null,
+              gradient: item.g || null,
+              likes: Number(item.likes || 0),
+              views: Number(item.views || 0),
+              is_live: !!item.live
+            })
+            .select()
+            .maybeSingle();
+          if (inserted) item.id = 'sb_' + inserted.id;
+        } catch {}
+      };
+
+      window.VIDS.push = function (...items) {
+        const res = origPush(...items);
+        items.forEach(syncNewPost);
+        return res;
+      };
+      window.VIDS.unshift = function (...items) {
+        const res = origUnshift(...items);
+        items.forEach(syncNewPost);
+        return res;
+      };
+    }
     // 7. Abònman Realtime
     try {
       sbc
