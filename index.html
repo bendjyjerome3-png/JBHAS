@@ -910,7 +910,7 @@ function submitAd(){
   const newAdObj=D.ads[0];
   AD_MEDIA={type:'',url:'',name:''};
   pushN(`📢 Piblisite "${title}" lanse pou ${days} jou (${num(daily)} JB/jou)!`);
-  save();
+  save();syncMyWallet();
   if(window.JBHAS_SB?.isConfigured()&&newAdObj){
     window.JBHAS_SB.createAd({
       id:newAdObj.id,by_handle:newAdObj.by,title:newAdObj.title,
@@ -951,7 +951,7 @@ function send(i){
     D.earn[p.user]=(D.earn[p.user]||0)+v;
     pushN(`${D.me.handle} voye ${g.e} ${g.n} bay ${p.user}`,'Gift');
   }
-  save();
+  save();syncMyWallet();
   $('#wal').textContent='💎 '+num(D.wallet);closeS();setTimeout(()=>fx(g,D.me.handle),250);
 }
 function fx(g,who){
@@ -1016,7 +1016,7 @@ function starBuy(d){
     D.earn[p.user]=(D.earn[p.user]||0)+h;
     pushN(`${D.me.handle} sipòte ${p.user} ak yon etwal ⭐`);
   }
-  save();closeS();renderAll();
+  save();syncMyWallet();closeS();renderAll();
   toast('⭐ Etwal voye avèk siksè!');
   fx({e:'⭐',n:'Etwal',t:4},D.me.handle)}
 /* ============ DEKOUVRI ============ */
@@ -1331,44 +1331,105 @@ function openAdminPrompt(){
   else toast('PIN admin pa kòrèk');
 }
 function admin(){
-  const allUsers=[...D.accounts];
-  if(D.me.loggedIn&&!allUsers.some(a=>a.handle===D.me.handle))allUsers.push(D.me);
+  const profMap=new Map();
+  (D.profiles||[]).forEach(p=>{if(p&&p.handle)profMap.set(p.handle,Object.assign({},p));});
+  (D.accounts||[]).forEach(a=>{
+    if(a&&a.handle){
+      const ex=profMap.get(a.handle)||{};
+      profMap.set(a.handle,Object.assign({handle:a.handle,name:a.name||ex.name||a.handle,email:a.email||ex.email||'',wallet:ex.wallet||0},ex));
+    }
+  });
+  if(D.me.loggedIn&&D.me.handle){
+    const ex=profMap.get(D.me.handle)||{};
+    profMap.set(D.me.handle,Object.assign({},ex,{handle:D.me.handle,name:D.me.name||ex.name||D.me.handle,email:D.me.email||ex.email||'',wallet:D.wallet||0}));
+  }
+  const allUsers=[...profMap.values()];
   const usersHtml=allUsers.length
-    ?allUsers.map(a=>`<div class="r"><div><b>${esc(a.name||a.handle)}</b><div class="muted">${esc(a.handle)}${a.email?' · '+esc(a.email):''}</div></div><span>${a.handle===D.me.handle?num(D.wallet)+' JB':'Kont aktif'}</span></div>`).join('')
-    :'<p class="muted">Poko gen kont itilizatè ki anrejistre sou Supabase.</p>';
+    ?allUsers.map(a=>`<div class="r"><div><b>${esc(a.name||a.handle)}</b><div class="muted">${esc(a.handle)}${a.email?' · '+esc(a.email):''}</div></div><span>💎 ${num(a.handle===D.me.handle?D.wallet:(a.wallet||0))} JB</span></div>`).join('')
+    :'<p class="muted">Poko gen kont itilizatè sou Supabase.</p>';
   const cr=Object.entries(D.earn).map(([u,v])=>`<div class="r"><div>${esc(u)}</div><span>${htg(v)}</span></div>`).join('')||'<p class="muted">Pa gen kreyatè ankò.</p>';
-  const od=D.orders.map(o=>`<div class="card"><b>${num(o.jb)} JB</b> · ${htg(o.htg)} · ${CFG.PAY[o.m]?.n||o.m}<br>${esc(o.by)} · ref: ${esc(o.r)} · tel: ${esc(o.ph)}<br><span class="muted">${o.d} · ${o.s}</span>${o.s==='pending'?`<div class="row"><button class="btn" onclick="oAct(${o.id},1)">Apwouve</button><button class="btn alt" onclick="oAct(${o.id},0)">Rejte</button></div>`:''}</div>`).join('')||'<p class="muted">Pa gen kòmand.</p>';
-  const w=D.wd.map(x=>`<div class="card"><b>${htg(x.a)}</b> · ${CFG.PAY[x.m]?.n||x.m} ${esc(x.n)}<br>${esc(x.by)} · <span class="muted">${x.d} · ${x.s}</span>${x.s==='pending'?`<button class="btn" onclick="wAct(${x.id})">Make peye</button>`:''}</div>`).join('')||'<p class="muted">Pa gen retrè.</p>';
-  const adList=D.ads.map(a=>`<div class="card"><b>${esc(a.title)}</b> (${esc(a.by)})<br>${num(a.dailyJb)} JB/jou × ${a.days} jou = <b>${num(a.totalJb)} JB</b><br><span class="muted">${a.status}</span>${a.status==='active'?`<button class="btn alt" onclick="stopAd(${a.id})">Kanpe piblisite</button>`:''}</div>`).join('')||'<p class="muted">Pa gen piblisite.</p>';
+  const od=D.orders.map(o=>{
+    const oid=esc(String(o.id));
+    const stLbl={pending:'⏳ Ap tann validasyon',ok:'✅ Apwouve',no:'❌ Rejte'}[o.s]||o.s;
+    return `<div class="card"><b>${num(o.jb)} JB</b> · ${htg(o.htg)} · ${CFG.PAY[o.m]?.n||o.m}<br>${esc(o.by)} · ref: ${esc(o.r)} · tel: ${esc(o.ph)}<br><span class="muted">${esc(o.d)} · ${stLbl}</span>${o.s==='pending'?`<div class="row"><button class="btn" onclick="oAct('${oid}',1)">✅ Apwouve & Voye JB</button><button class="btn alt" onclick="oAct('${oid}',0)">❌ Rejte</button></div>`:''}</div>`;
+  }).join('')||'<p class="muted">Pa gen kòmand.</p>';
+  const w=D.wd.map(x=>{
+    const wid=esc(String(x.id));
+    return `<div class="card"><b>${htg(x.a)}</b> · ${CFG.PAY[x.m]?.n||x.m} ${esc(x.n)}<br>${esc(x.by)} · <span class="muted">${esc(x.d)} · ${esc(x.s)}</span>${x.s==='pending'?`<button class="btn" onclick="wAct('${wid}')">Make peye</button>`:''}</div>`;
+  }).join('')||'<p class="muted">Pa gen retrè.</p>';
+  const adList=D.ads.map(a=>{
+    const aid=esc(String(a.id));
+    return `<div class="card"><b>${esc(a.title)}</b> (${esc(a.by)})<br>${num(a.dailyJb)} JB/jou × ${a.days} jou = <b>${num(a.totalJb)} JB</b><br><span class="muted">${esc(a.status)}</span>${a.status==='active'?`<button class="btn alt" onclick="stopAd('${aid}')">Kanpe piblisite</button>`:''}</div>`;
+  }).join('')||'<p class="muted">Pa gen piblisite.</p>';
   const sbSt=window.JBHAS_SB?.state||{};
   const sbBanner=sbSt.lastError
-    ?`<div class="warn-box">⚠️ <b>Erè Supabase:</b> ${esc(sbSt.lastError)}<br><span class="muted">Verifye RLS (Policies) ak non kolòn tablo yo sou Supabase.</span></div>`
-    :`<div class="ok-box">🟢 <b>Supabase konekte:</b> ${esc(sbSt.lastOk||'Prè pou senkronize 7 tablo yo')}</div>`;
-  sheet('Admin',`${sbBanner}<div class="card">Kont admin (kado + etwal + piblisite): <b>${htg(D.admin)}</b></div><div class="row"><button class="btn ads-btn" onclick="syncFromSupabase(true)">🔄 Rafrechi done Supabase</button><button class="btn alt" onclick="testJB()">+ Ajoute JB tès</button><button class="btn alt" onclick="testFans()">+ Ajoute 2K abone</button></div><h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}<h3 style="margin:14px 0 0">Kòmand JB</h3>${od}<h3 style="margin:14px 0 0">Kont itilizatè yo</h3>${usersHtml}<h3 style="margin:14px 0 0">Retrè</h3>${w}<h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`)}
+    ?`<div class="warn-box">⚠️ <b>Erè Supabase:</b> ${esc(sbSt.lastError)}</div>`
+    :`<div class="ok-box">🟢 <b>Supabase konekte:</b> ${esc(sbSt.lastOk||'Prè pou senkronize')}</div>`;
+  sheet('Admin',`${sbBanner}<div class="card">Kont admin (kado + etwal + piblisite): <b>${htg(D.admin)}</b></div><div class="row"><button class="btn ads-btn" onclick="syncFromSupabase(true)">🔄 Rafrechi done Supabase</button><button class="btn alt" onclick="testJB()">+ Ajoute JB tès</button><button class="btn alt" onclick="testFans()">+ Ajoute 2K abone</button></div><h3 style="margin:14px 0 0">Kòmand JB</h3>${od}<h3 style="margin:14px 0 0">Kont itilizatè yo (${allUsers.length})</h3>${usersHtml}<h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}<h3 style="margin:14px 0 0">Retrè</h3>${w}<h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`);
+}
 async function oAct(id,ok){
-  const o=D.orders.find(x=>x.id===id);if(!o)return;
+  const o=D.orders.find(x=>String(x.id)===String(id));
+  if(!o)return toast('Pa jwenn kòmand sa a');
+  toast(ok?'Ap valide kòmand lan epi voye JB yo…':'Ap rejte kòmand lan…');
   o.s=ok?'ok':'no';
+  const addJb=Number(o.jb||0);
   if(ok){
     if(o.by===D.me.handle){
-      D.wallet=(D.wallet||0)+Number(o.jb||0);
-    }else{
-      D.userWallets=D.userWallets||{};
-      D.userWallets[o.by]=(D.userWallets[o.by]||0)+Number(o.jb||0);
+      D.wallet=(D.wallet||0)+addJb;
     }
+    const existing=(D.profiles||[]).find(p=>p.handle===o.by);
+    const currentRemoteWallet=existing?Number(existing.wallet||0):0;
+    const newTargetWallet=o.by===D.me.handle?D.wallet:(currentRemoteWallet+addJb);
+    if(existing)existing.wallet=newTargetWallet;
+    else (D.profiles=D.profiles||[]).push({handle:o.by,name:o.by,wallet:newTargetWallet});
   }
   save();
   if(window.JBHAS_SB?.isConfigured()){
-    await window.JBHAS_SB.updateOrder(id,{status:o.s});
-    if(ok&&o.by===D.me.handle){
-      await window.JBHAS_SB.upsertProfile({handle:D.me.handle,name:D.me.name,email:D.me.email||'',wallet:D.wallet,pro:!!D.pro[D.me.handle],monetize:!!D.monetize[D.me.handle]});
+    const upOd=await window.JBHAS_SB.updateOrder(o.id,{status:o.s});
+    if(!upOd.ok){
+      toast('Erè Supabase lè n ap valide: '+(upOd.errorMsg||'verifye kolòn id/status'));
+      admin();
+      return;
+    }
+    if(ok){
+      const existing=(D.profiles||[]).find(p=>p.handle===o.by);
+      const targetWallet=existing?Number(existing.wallet||0):addJb;
+      await window.JBHAS_SB.upsertProfile({
+        handle:o.by,
+        name:(existing&&existing.name)||o.by,
+        email:(existing&&existing.email)||'',
+        wallet:targetWallet,
+        pro:!!D.pro[o.by],
+        monetize:!!D.monetize[o.by]
+      });
     }
   }
   renderAll();
+  toast(ok?`✅ Kòmand apwouve! ${num(addJb)} JB voye bay ${o.by}`:'❌ Kòmand rejte');
   admin();
 }
-async function wAct(id){const w=D.wd.find(x=>x.id===id);if(w)w.s='peye';save();if(window.JBHAS_SB?.isConfigured())await window.JBHAS_SB.updateWithdrawal(id,{status:'peye'});admin()}
-async function stopAd(id){const a=D.ads.find(x=>x.id===id);if(a)a.status='stopped';save();if(window.JBHAS_SB?.isConfigured())await window.JBHAS_SB.updateAd(id,{status:'stopped'});renderAll();admin()}
-function testJB(){const n=parseInt(prompt('Konbyen JB?','1000'));if(n>0){D.wallet+=n;save();renderAll();toast('JB ajoute')}}
+async function wAct(id){
+  const w=D.wd.find(x=>String(x.id)===String(id));
+  if(w)w.s='peye';
+  save();
+  if(window.JBHAS_SB?.isConfigured())await window.JBHAS_SB.updateWithdrawal(id,{status:'peye'});
+  toast('Retrè make peye ✅');
+  admin();
+}
+async function stopAd(id){
+  const a=D.ads.find(x=>String(x.id)===String(id));
+  if(a)a.status='stopped';
+  save();
+  if(window.JBHAS_SB?.isConfigured())await window.JBHAS_SB.updateAd(id,{status:'stopped'});
+  renderAll();
+  toast('Piblisite kanpe');
+  admin();
+}
+async function syncMyWallet(){
+  if(!D.me.loggedIn||!window.JBHAS_SB?.isConfigured())return;
+  await window.JBHAS_SB.upsertProfile({handle:D.me.handle,name:D.me.name||D.me.handle,email:D.me.email||'',wallet:D.wallet||0,pro:!!D.pro[D.me.handle],monetize:!!D.monetize[D.me.handle]});
+}
+function testJB(){const n=parseInt(prompt('Konbyen JB?','1000'));if(n>0){D.wallet+=n;save();syncMyWallet();renderAll();toast('JB ajoute')}}
 function testFans(){D.myFans=(D.myFans||0)+2000;save();renderAll();toast('+2,000 abone ajoute sou kont ou');admin()}
 async function syncFromSupabase(manual=false){
   if(!window.JBHAS_SB || !window.JBHAS_SB.isConfigured())return;
@@ -1426,10 +1487,21 @@ async function syncFromSupabase(manual=false){
     }));
   }
   if(prRes.ok && Array.isArray(prRes.data)){
-    prRes.data.forEach(r=>{
-      if(!r.handle)return;
+    D.profiles=prRes.data.filter(r=>r&&r.handle).map(r=>({
+      handle:r.handle,
+      name:r.name||r.handle,
+      email:r.email||'',
+      bio:r.bio||'',
+      wallet:Number(r.wallet||0),
+      pro:!!r.pro,
+      monetize:!!r.monetize
+    }));
+    D.profiles.forEach(r=>{
       if(r.pro)D.pro[r.handle]=true;
       if(r.monetize)D.monetize[r.handle]=true;
+      if(D.me.loggedIn && r.handle===D.me.handle && typeof r.wallet==='number'){
+        D.wallet=r.wallet;
+      }
     });
   }
   if(poRes.ok && Array.isArray(poRes.data)){
