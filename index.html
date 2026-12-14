@@ -31,6 +31,18 @@ header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-con
 .ad-cta{display:inline-block;margin-top:10px;background:linear-gradient(90deg,var(--blue),var(--red));color:#fff;padding:8px 14px;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none}
 .side{position:absolute;right:6px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);z-index:3;display:flex;flex-direction:column;align-items:center;gap:11px}
 .side button{display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:600;min-width:46px}
+.outro{position:absolute;inset:0;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at center,#1d143bE6 0%,#090614F5 100%);text-align:center;padding:24px;animation:outroIn .3s ease}
+.outro.show{display:flex}
+@keyframes outroIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.outro-logo{font-size:clamp(46px,14vw,76px);font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 6px 28px #ff5c7a88,0 0 40px #2563eb66}
+.outro-logo b{color:var(--accent)}
+.outro-sub{font-size:15px;color:#e4defa;max-width:300px;line-height:1.4}
+.outro-act{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap;justify-content:center}
+.outro-btn{background:linear-gradient(90deg,var(--blue),var(--accent));color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:700;box-shadow:0 4px 16px #0008}
+.outro-btn.sec{background:#fff2;color:#fff;border:1px solid #fff3}
+.vid-wm{position:absolute;top:58px;right:14px;z-index:3;background:rgba(10,6,24,.62);backdrop-filter:blur(6px);padding:5px 10px;border-radius:9px;font-size:13px;font-weight:900;letter-spacing:1px;color:#fff;pointer-events:none;border:1px solid #fff2;text-align:right;line-height:1.15}
+.vid-wm b{color:var(--accent)}
+.vid-wm small{display:block;font-size:10px;font-weight:700;color:#e4defa;letter-spacing:0}
 .side button em{font-style:normal;font-size:28px;line-height:1.1;filter:drop-shadow(0 1px 3px #0008);transition:transform .15s}
 .side button:active em{transform:scale(.8)}
 .side .on em{transform:scale(1.15)}.side .lk:not(.on) em{filter:grayscale(1) brightness(2)}
@@ -357,16 +369,123 @@ function draw(p){
   <button class="${D.saved[p.id]?'on':''}" onclick="sv('${p.id}')"><em>${D.saved[p.id]?'🔖':'📑'}</em><span>Sove</span></button>
   <button onclick="gift('${p.id}')"><em>🎁</em><span>Kado</span></button>
   <button onclick="starS('${p.id}')"><em>⭐</em><span>Etwal</span></button>
+  ${p.src?`<button onclick="downloadBurnedVideo('${p.id}')"><em>⬇️</em><span>Telechaje</span></button>`:''}
   <button onclick="shr()"><em>↗️</em><span>Pataje</span></button></div>
-  <div class="info"><div class="user" onclick="profile('${p.user}')"><span>${esc(p.user)}</span>${isPro(p.user)?'<span class="pro-badge">PRO</span>':''}${starOn(p.user)?'<span class="star">⭐ Sipòtè</span>':''}</div><p class="desc">${tagify(p.desc||'')}</p>${p.isAd&&p.adLink?`<a class="ad-cta" href="${esc(p.adLink)}" target="_blank" rel="noopener">Dekouvri òf la ↗</a>`:''}${D.set.showViews?`<span class="vw">👁 ${fmt(views(p))}</span>`:''}</div>`;
+  ${p.src?`<div class="vid-wm">JB<b>HAS</b><small>${esc(p.user)}</small></div>`:''}
+  <div class="info"><div class="user" onclick="profile('${p.user}')"><span>${esc(p.user)}</span>${isPro(p.user)?'<span class="pro-badge">PRO</span>':''}${starOn(p.user)?'<span class="star">⭐ Sipòtè</span>':''}</div><p class="desc">${tagify(p.desc||'')}</p>${p.isAd&&p.adLink?`<a class="ad-cta" href="${esc(p.adLink)}" target="_blank" rel="noopener">Dekouvri òf la ↗</a>`:''}${D.set.showViews?`<span class="vw">👁 ${fmt(views(p))}</span>`:''}</div>
+  <div class="outro" id="outro_${p.id}"><div class="outro-logo">JB<b>HAS</b></div><div class="outro-sub">Kreye &amp; pataje sou <b>JBHAS</b> · ${esc(p.user)}</div><div class="outro-act"><button class="outro-btn" onclick="replayPost('${p.id}')">↻ Rejwenn</button>${p.src?`<button class="outro-btn sec" onclick="downloadBurnedVideo('${p.id}')">⬇️ Telechaje ak logo</button>`:''}</div></div>`;
   el.addEventListener('dblclick',()=>{if(!D.liked[p.id])like(p.id,el.querySelector('.lk'))});
-  const v=el.querySelector('video');if(v)el.addEventListener('click',e=>{if(e.target.closest('.side,.user,.ad-cta'))return;v.muted=false;v.paused?v.play():v.pause()});
+  const v=el.querySelector('video');
+  if(v){
+    v.loop=false;
+    v.addEventListener('ended',()=>{
+      const ov=el.querySelector('.outro');
+      if(ov)ov.classList.add('show');
+    });
+    el.addEventListener('click',e=>{
+      if(e.target.closest('.side,.user,.ad-cta,.outro'))return;
+      const ov=el.querySelector('.outro');
+      if(ov&&ov.classList.contains('show')){
+        ov.classList.remove('show');
+        v.currentTime=0;
+        v.muted=false;
+        v.play().catch(()=>{});
+        return;
+      }
+      v.muted=false;
+      v.paused?v.play():v.pause();
+    });
+  }
   $('#feed').append(el);io.observe(el);
 }
 function like(id,b){const p=find(id);D.liked[id]=!D.liked[id];save();b.classList.toggle('on',!!D.liked[id]);b.querySelector('span').textContent=fmt(p.likes+(D.liked[id]?1:0))}
 function fol(u){if(u===D.me.handle)return;D.follow[u]=!D.follow[u];if(D.follow[u])pushN(`Ou kounye a swiv ${u}`);save();renderAll()}
 function pfol(u){fol(u);profile(u)}
-function sv(id){D.saved[id]=!D.saved[id];save();renderAll();toast(D.saved[id]?'Videyo sove':'Retire nan sove')}
+function sv(id){D.saved[id]=!D.saved[id];save();function replayPost(id){
+  const el=document.querySelector(`.post[data-id="${id}"]`);
+  if(!el)return;
+  const ov=el.querySelector('.outro');
+  if(ov)ov.classList.remove('show');
+  const v=el.querySelector('video');
+  if(v){v.currentTime=0;v.muted=false;v.play().catch(()=>{});}
+}
+function drawWatermarkOnCanvas(ctx,w,h,userHandle){
+  const pad=Math.max(14,Math.round(w*0.03));
+  const fs=Math.max(18,Math.round(w*0.052));
+  ctx.save();
+  ctx.font=`800 ${fs}px system-ui,-apple-system,Segoe UI,Roboto,sans-serif`;
+  const tag='JBHAS';
+  const sub=userHandle||'';
+  const tw=ctx.measureText(tag).width;
+  const boxW=tw+pad*1.6,boxH=fs*1.45,x=w-boxW-pad,y=pad;
+  ctx.fillStyle='rgba(10,6,24,0.65)';
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(x,y,boxW,boxH,10);else ctx.rect(x,y,boxW,boxH);
+  ctx.fill();
+  ctx.fillStyle='#ffffff';
+  ctx.textBaseline='middle';
+  ctx.fillText('JB',x+pad*0.8,y+boxH/2+1);
+  const jbW=ctx.measureText('JB').width;
+  ctx.fillStyle='#ff5c7a';
+  ctx.fillText('HAS',x+pad*0.8+jbW,y+boxH/2+1);
+  if(sub){
+    const sfs=Math.max(12,Math.round(fs*0.52));
+    ctx.font=`700 ${sfs}px system-ui,-apple-system,Segoe UI,Roboto,sans-serif`;
+    ctx.fillStyle='rgba(255,255,255,0.88)';
+    ctx.fillText(sub,Math.max(pad,w-ctx.measureText(sub).width-pad),y+boxH+sfs*0.9);
+  }
+  ctx.restore();
+}
+async function burnLogoIntoVideo(srcUrl,userHandle){
+  if(!window.MediaRecorder)return srcUrl;
+  return new Promise(resolve=>{
+    const vid=document.createElement('video');
+    vid.src=srcUrl;vid.muted=true;vid.playsInline=true;vid.crossOrigin='anonymous';
+    vid.onloadedmetadata=()=>{
+      const w=vid.videoWidth||720,h=vid.videoHeight||1280;
+      const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      const ctx=cv.getContext('2d');
+      const stream=cv.captureStream(30);
+      try{vid.captureStream?.().getAudioTracks().forEach(t=>stream.addTrack(t))}catch{}
+      const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+      const chunks=[];
+      let rec;
+      try{rec=new MediaRecorder(stream,mt?{mimeType:mt}:undefined)}catch{return resolve(srcUrl)}
+      rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+      let rafId=0;
+      const finish=()=>{cancelAnimationFrame(rafId);if(rec.state!=='inactive'){try{rec.stop()}catch{}}};
+      rec.onstop=()=>{
+        cancelAnimationFrame(rafId);
+        if(!chunks.length)return resolve(srcUrl);
+        resolve(URL.createObjectURL(new Blob(chunks,{type:rec.mimeType||'video/webm'})));
+      };
+      const step=()=>{
+        if(vid.paused||vid.ended)return;
+        ctx.drawImage(vid,0,0,w,h);
+        drawWatermarkOnCanvas(ctx,w,h,userHandle);
+        rafId=requestAnimationFrame(step);
+      };
+      rec.start(200);
+      vid.onended=()=>finish();
+      vid.play().then(()=>step()).catch(()=>{finish();resolve(srcUrl)});
+      setTimeout(()=>{if(rec.state==='recording')finish()},Math.min(65000,((vid.duration||15)*1000)+1200));
+    };
+    vid.onerror=()=>resolve(srcUrl);
+  });
+}
+async function downloadBurnedVideo(id){
+  const p=find(id);
+  if(!p||!p.src)return toast('Pa gen fichye videyo pou telechaje');
+  toast('Ap prepare videyo ak logo JBHAS…');
+  const outUrl=await burnLogoIntoVideo(p.src,p.user);
+  const a=document.createElement('a');
+  a.href=outUrl;
+  a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.webm`;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{if(outUrl!==p.src)URL.revokeObjectURL(outUrl)},4000);
+  toast('Videyo ak logo JBHAS telechaje! ✅');
+}
+renderAll();toast(D.saved[id]?'Videyo sove':'Retire nan sove')}
 async function shr(){try{if(navigator.share)await navigator.share({title:'JBHAS',url:location.href});else{await navigator.clipboard.writeText(location.href);toast('Lyen kopye')}}catch{}}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));renderAll()};
 /* ============ SHEET + ISTORIK RETOU ⬅️ ============ */
@@ -870,7 +989,7 @@ function stViews(){clearTimeout(SV.t);const s=SV.l[SV.i],v=D.sviews[s.id]||[];sh
 function stDel(id){D.status=D.status.filter(s=>s.id!==id);save();closeSt();toast('Statu efase')}
 /* ============ KREYE ============ */
 function menu(){sheet('Kreye',`<button class="btn" onclick="recOpen()">🎬 Anrejistre videyo ak filte</button><button class="btn alt" onclick="$('#file').click();closeS()">📹 Voye yon videyo ki deja egziste</button><button class="btn alt" onclick="stSheet()">⭕ Mete yon statu</button><button class="btn ads-btn" onclick="adsSheet()">📢 Piblisite (Ads · 250 - 40,000 JB/jou)</button><button class="btn alt" onclick="goLive()">🔴 Ale Live</button>`)}
-$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const d=(prompt('Ekri yon deskripsyon (ou ka mete #hashtag)')||f.name.replace(/\.[^.]+$/,''))+'';VIDS.unshift({id:Date.now(),user:D.me.handle,src:URL.createObjectURL(f),desc:d,likes:0,views:0});TAB='pou';renderAll();$('#feed').scrollTo({top:0});toast('Videyo ajoute (sou aparèy ou sèlman)');e.target.value=''};
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const d=(prompt('Ekri yon deskripsyon (ou ka mete #hashtag)')||f.name.replace(/\.[^.]+$/,''))+'';const rawUrl=URL.createObjectURL(f);toast('Ap mete logo JBHAS sou videyo a…');const stampedUrl=await burnLogoIntoVideo(rawUrl,D.me.handle);VIDS.unshift({id:Date.now(),user:D.me.handle,src:stampedUrl,desc:d,likes:0,views:0});TAB='pou';renderAll();$('#feed').scrollTo({top:0});toast('Videyo ajoute ak logo JBHAS ✅')};
 /* ============ LIVE: video, vwa, jwèt + envite + filte ============ */
 let LV={mode:'video',stream:null,scr:null,guests:[],f:0,post:0,ac:null,raf:0};
 function goLive(){sheet('Ale Live',`<button class="btn" onclick="startLive('video')">📹 Live video</button><button class="btn alt" onclick="startLive('voice')">🎙️ Live vwa (san kamera)</button><button class="btn alt" onclick="startLive('game')">🎮 Live jwèt (pataje ekran ou)</button><p class="muted" style="margin-top:10px">Nan live jwèt, ou pataje ekran an pandan kamera ou ka rete nan yon ti kare. Pataje ekran mache sou òdinatè; pifò telefòn pa sipòte l.</p>`)}
@@ -1054,7 +1173,7 @@ function recStart(){
   const v=$('#rv'),w=v.videoWidth||720,h=v.videoHeight||1280,cv=document.createElement('canvas');cv.width=w;cv.height=h;
   const x=cv.getContext('2d'),canF='filter' in x,mirror=RC.face==='user';
   if(!canF)toast('Navigatè sa pa aplike filte nan videyo a (Safari). Eseye Chrome.');
-  const draw=()=>{x.save();if(canF)x.filter=FILTERS[RC.f][1];if(mirror){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,0,0,w,h);x.restore();RC.raf=requestAnimationFrame(draw)};draw();
+  const draw=()=>{x.save();if(canF)x.filter=FILTERS[RC.f][1];if(mirror){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,0,0,w,h);x.restore();drawWatermarkOnCanvas(x,w,h,D.me.handle);RC.raf=requestAnimationFrame(draw)};draw();
   const out=cv.captureStream(30);RC.st.getAudioTracks().forEach(t=>out.addTrack(t));
   const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||'';
   RC.ch=[];RC.discard=false;RC.mr=new MediaRecorder(out,mt?{mimeType:mt}:undefined);
