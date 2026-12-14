@@ -208,6 +208,94 @@ input,select,textarea{width:100%;background:#0004;border:1px solid #fff3;border-
   <input type="file" id="adfile" accept="image/*,video/*" hidden>
 </div>
 <script>
+/* ============ JBHAS — KONEKSYON SUPABASE ============
+   1. Mete fichye sa a (supabase.js) nan menm rasin depo ak index.html sou GitHub.
+   2. Asire w RLS (Row Level Security) sou tablo yo (jb_orders, ads, withdrawals, etc.)
+      pèmèt aksè ki nesesè yo pou pwojè a.
+*/
+const SB_URL = "https://umfkdvhkptbttntvbpku.supabase.co";
+const SB_ANON_KEY = "sb_publishable_BYOY9IRk3-NS3L9jtF3rGQ_lACmG2j5";
+
+window.JBHAS_SB = (() => {
+  const isConfigured = () =>
+    typeof SB_URL === "string" &&
+    SB_URL.startsWith("https://") &&
+    !SB_URL.includes("PASTE_YOUR_") &&
+    typeof SB_ANON_KEY === "string" &&
+    SB_ANON_KEY.length > 15 &&
+    !SB_ANON_KEY.includes("PASTE_YOUR_");
+
+  const headers = () => ({
+    "Content-Type": "application/json",
+    "apikey": SB_ANON_KEY,
+    "Authorization": "Bearer " + SB_ANON_KEY,
+    "Prefer": "return=representation"
+  });
+
+  async function req(table, method = "GET", query = "", body = null) {
+    if (!isConfigured()) return { ok: false, unconfigured: true, data: null };
+    try {
+      const cleanBase = SB_URL.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+      const url = `${cleanBase}/rest/v1/${table}${query}`;
+      const res = await fetch(url, {
+        method,
+        headers: headers(),
+        body: body ? JSON.stringify(body) : null
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) {
+        console.warn("Supabase error on", table, res.status, data);
+        return { ok: false, status: res.status, data };
+      }
+      return { ok: true, data };
+    } catch (err) {
+      console.warn("Supabase network error on", table, err);
+      return { ok: false, error: err };
+    }
+  }
+
+  return {
+    isConfigured,
+    async createOrder(orderObj) {
+      return await req("jb_orders", "POST", "", orderObj);
+    },
+    async listOrders() {
+      return await req("jb_orders", "GET", "?order=id.desc");
+    },
+    async updateOrder(id, patch) {
+      return await req("jb_orders", "PATCH", `?id=eq.${encodeURIComponent(id)}`, patch);
+    },
+    async createAd(adObj) {
+      return await req("ads", "POST", "", adObj);
+    },
+    async listAds() {
+      return await req("ads", "GET", "?order=id.desc");
+    },
+    async createWithdrawal(wdObj) {
+      return await req("withdrawals", "POST", "", wdObj);
+    },
+    async listWithdrawals() {
+      return await req("withdrawals", "GET", "?order=id.desc");
+    },
+    async upsertProfile(profObj) {
+      return await req("profiles", "POST", "?on_conflict=handle", profObj);
+    },
+    async createPost(postObj) {
+      return await req("posts", "POST", "", postObj);
+    },
+    async createStatus(stObj) {
+      return await req("statuses", "POST", "", stObj);
+    },
+    async createMessage(msgObj) {
+      return await req("messages", "POST", "", msgObj);
+    }
+  };
+})();
+
+</script>
+<script>
 /* ============ KONFIGIRASYON (chanje valè yo isit la) ============ */
 const CFG={
   JB_HTG:0.05,          // 1 JB = 0.05 HTG
@@ -879,9 +967,17 @@ function payM(n,m){
   sheet('Peman '+P.n,`<div class="card">1) Voye <b>${htg(k.h)}</b> sou ${P.n}:<br><b>${P.num}</b> ${P.who?'('+esc(P.who)+')':''}<br>2) Antre enfòmasyon peman an anba a. Nou verifye l, epi nou ajoute <b>${num(k.j)} JB</b> sou kont ou.</div>
   <input id="pr" placeholder="Nimewo tranzaksyon / referans" maxlength="40"><input id="pp" placeholder="Nimewo telefòn ou te voye ak li" inputmode="tel" maxlength="20">
   <button class="btn" onclick="order(${n},'${m}')">Mwen peye deja</button>`)}
-function order(n,m){
+async function order(n,m){
   const r=$('#pr').value.trim(),ph=$('#pp').value.trim();if(!r||!ph)return toast('Ranpli tout kare yo');
-  const k=PACKS[n-1];D.orders.unshift({id:Date.now(),by:D.me.handle,jb:k.j,htg:k.h,m,r,ph,s:'pending',d:new Date().toLocaleString()});save();
+  const k=PACKS[n-1];
+  const item={id:Date.now(),by:D.me.handle,jb:k.j,htg:k.h,m,r,ph,s:'pending',d:new Date().toLocaleString()};
+  D.orders.unshift(item);save();
+  if(window.JBHAS_SB?.isConfigured()){
+    await window.JBHAS_SB.createOrder({
+      id:item.id,by_handle:item.by,jb:item.jb,htg:item.htg,
+      method:item.m,ref:item.r,phone:item.ph,status:item.s,created_label:item.d
+    });
+  }
   sheet('Kòmand voye',`<div class="card">Kòmand ou an ap tann verifikasyon. JB yo ap antre lè admin lan apwouve peman an.</div>`)}
 /* ============ ETWAL (LÈ MOUN VOYE ETWAL SOU 4 FO KONT YO, TOUT VINI POU MWEN OTOMATIK) ============ */
 function starS(id){
@@ -1200,13 +1296,64 @@ function admin(){
   const w=D.wd.map(x=>`<div class="card"><b>${htg(x.a)}</b> · ${CFG.PAY[x.m]?.n||x.m} ${esc(x.n)}<br>${esc(x.by)} · <span class="muted">${x.d} · ${x.s}</span>${x.s==='pending'?`<button class="btn" onclick="wAct(${x.id})">Make peye</button>`:''}</div>`).join('')||'<p class="muted">Pa gen retrè.</p>';
   const adList=D.ads.map(a=>`<div class="card"><b>${esc(a.title)}</b> (${esc(a.by)})<br>${num(a.dailyJb)} JB/jou × ${a.days} jou = <b>${num(a.totalJb)} JB</b><br><span class="muted">${a.status}</span>${a.status==='active'?`<button class="btn alt" onclick="stopAd(${a.id})">Kanpe piblisite</button>`:''}</div>`).join('')||'<p class="muted">Pa gen piblisite.</p>';
   sheet('Admin',`<div class="card">Kont admin (kado + etwal + piblisite): <b>${htg(D.admin)}</b></div><div class="row"><button class="btn alt" onclick="testJB()">+ Ajoute JB tès</button><button class="btn alt" onclick="testFans()">+ Ajoute 2K abone tès</button></div><h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}<h3 style="margin:14px 0 0">Kòmand JB</h3>${od}<h3 style="margin:14px 0 0">Retrè</h3>${w}<h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`)}
-function oAct(id,ok){const o=D.orders.find(x=>x.id===id);o.s=ok?'ok':'no';if(ok&&o.by===D.me.handle)D.wallet+=o.jb;save();renderAll();admin()}
+async function oAct(id,ok){const o=D.orders.find(x=>x.id===id);if(!o)return;o.s=ok?'ok':'no';if(ok&&o.by===D.me.handle)D.wallet+=o.jb;save();if(window.JBHAS_SB?.isConfigured())await window.JBHAS_SB.updateOrder(id,{status:o.s});renderAll();admin()}
 function wAct(id){D.wd.find(x=>x.id===id).s='peye';save();admin()}
 function stopAd(id){const a=D.ads.find(x=>x.id===id);if(a)a.status='stopped';save();renderAll();admin()}
 function testJB(){const n=parseInt(prompt('Konbyen JB?','1000'));if(n>0){D.wallet+=n;save();renderAll();toast('JB ajoute')}}
 function testFans(){D.myFans=(D.myFans||0)+2000;save();renderAll();toast('+2,000 abone ajoute sou kont ou');admin()}
+async function syncFromSupabase(){
+  if(!window.JBHAS_SB || !window.JBHAS_SB.isConfigured())return;
+  const odRes=await window.JBHAS_SB.listOrders();
+  if(odRes.ok && Array.isArray(odRes.data)){
+    D.orders=odRes.data.map(r=>({
+      id:r.id,
+      by:r.by_handle||r.by||D.me.handle,
+      jb:Number(r.jb||0),
+      htg:Number(r.htg||0),
+      m:r.method||r.m||'natcash',
+      r:r.ref||r.r||'',
+      ph:r.phone||r.ph||'',
+      s:r.status||r.s||'pending',
+      d:r.created_label||r.d||''
+    }));
+  }
+  const adRes=await window.JBHAS_SB.listAds();
+  if(adRes.ok && Array.isArray(adRes.data)){
+    D.ads=adRes.data.map(r=>({
+      id:r.id,
+      by:r.by_handle||r.by||D.me.handle,
+      title:r.title||'',
+      desc:r.description||r.desc||'',
+      link:r.link||'',
+      mediaType:r.media_type||r.mediaType||'',
+      mediaUrl:r.media_url||r.mediaUrl||'',
+      dailyJb:Number(r.daily_jb||r.dailyJb||250),
+      days:Number(r.days||1),
+      totalJb:Number(r.total_jb||r.totalJb||250),
+      status:r.status||'active',
+      createdAt:Number(r.created_at||Date.now()),
+      endTs:Number(r.end_ts||(Date.now()+864e5)),
+      likes:Number(r.likes||0),
+      views:Number(r.views||0)
+    }));
+  }
+  const wdRes=await window.JBHAS_SB.listWithdrawals();
+  if(wdRes.ok && Array.isArray(wdRes.data)){
+    D.wd=wdRes.data.map(r=>({
+      id:r.id,
+      by:r.by_handle||r.by||D.me.handle,
+      a:Number(r.amount_htg||r.a||0),
+      m:r.method||r.m||'natcash',
+      n:r.phone||r.n||'',
+      s:r.status||r.s||'pending',
+      d:r.created_label||r.d||''
+    }));
+  }
+  save();
+  renderAll();
+}
 renderAll();
+syncFromSupabase();
 </script>
 </body>
-  <script src="supabase.js"></script>
 </html>
