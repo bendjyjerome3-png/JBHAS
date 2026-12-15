@@ -346,6 +346,7 @@ const DEF={
   msgs:{},groups:[],status:[],sviews:{},sseen:{},views:{},unread:0,myFans:0,welcomed:0
 };
 let D;try{D=Object.assign({},DEF,JSON.parse(localStorage.getItem('jbhas')||'{}'))}catch{D={...DEF}}
+if(!D.me.loggedIn && (D.wallet>=50000)){D.wallet=0;}
 const save=()=>{try{localStorage.setItem('jbhas',JSON.stringify(D))}catch{toast('Memwa aparèy la plen')}};
 D.set=Object.assign({priv:false,dmWho:'all',comWho:'all',showViews:true,nLike:true,nCom:true,nMsg:true,nLive:true,nGift:true,autoplay:true,blocked:[],bio:''},D.set||{});
 D.me=Object.assign({handle:'@mwen',name:'Itilizatè JBHAS',email:'',avatar:'',loggedIn:false},D.me||{});
@@ -672,9 +673,10 @@ function registerUser(){
   if(D.accounts.some(a=>a.handle.toLowerCase()===handle.toLowerCase())){
     return toast('Non itilizatè sa a egziste deja. Konekte sou li.');
   }
-  const acc={handle,name,email,pass,avatar:D.me.avatar||''};
+  const acc={handle,name,email,pass,avatar:D.me.avatar||'',wallet:0};
   D.accounts.push(acc);
   D.me={handle,name,email,avatar:acc.avatar,loggedIn:true};
+  D.wallet=0;
   pushN(`Byenveni ${name} (${handle})! Kont ou kreye avèk siksè 🎉`);
   save();
   if(window.JBHAS_SB?.isConfigured()){
@@ -1325,10 +1327,35 @@ function handleLogoTap(e){
 const logoEl=$('#logo');
 if(logoEl){logoEl.onclick=handleLogoTap;}
 function openAdminPrompt(){
-  const p=prompt('Antre PIN Admin (2026):');
+  const p=prompt('Antre PIN Admin (200214):');
   if(p===null)return;
   if(String(p).trim()===String(CFG.PIN))admin();
   else toast('PIN admin pa kòrèk');
+}
+function resetAdminTotal(){
+  if(!confirm('Ou sèten ou vle remize Kont admin (HTG) a 0.00 HTG?'))return;
+  D.admin=0;
+  save();
+  toast('Kont admin remize a 0.00 HTG ✅');
+  admin();
+}
+function resetEarningsTotal(){
+  if(!confirm('Ou sèten ou vle remize tout rekonpans kreyatè yo a 0.00 HTG?'))return;
+  D.earn={};
+  save();
+  toast('Rekonpans kreyatè yo remize a 0.00 HTG ✅');
+  admin();
+}
+function resetAllUserJB(){
+  if(!confirm('Ou sèten ou vle remize balans JB tout itilizatè yo (ak pa w) a 0 JB?'))return;
+  D.wallet=0;
+  (D.profiles||[]).forEach(p=>{p.wallet=0;});
+  (D.accounts||[]).forEach(a=>{a.wallet=0;});
+  save();
+  syncMyWallet();
+  renderAll();
+  toast('Tout balans JB remize a 0 JB ✅');
+  admin();
 }
 function admin(){
   const profMap=new Map();
@@ -1365,7 +1392,17 @@ function admin(){
   const sbBanner=sbSt.lastError
     ?`<div class="warn-box">⚠️ <b>Erè Supabase:</b> ${esc(sbSt.lastError)}</div>`
     :`<div class="ok-box">🟢 <b>Supabase konekte:</b> ${esc(sbSt.lastOk||'Prè pou senkronize')}</div>`;
-  sheet('Admin',`${sbBanner}<div class="card">Kont admin (kado + etwal + piblisite): <b>${htg(D.admin)}</b></div><div class="row"><button class="btn ads-btn" onclick="syncFromSupabase(true)">🔄 Rafrechi done Supabase</button><button class="btn alt" onclick="testJB()">+ Ajoute JB tès</button><button class="btn alt" onclick="testFans()">+ Ajoute 2K abone</button></div><h3 style="margin:14px 0 0">Kòmand JB</h3>${od}<h3 style="margin:14px 0 0">Kont itilizatè yo (${allUsers.length})</h3>${usersHtml}<h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}<h3 style="margin:14px 0 0">Retrè</h3>${w}<h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`);
+  sheet('Admin',`${sbBanner}
+    <div class="card">Kont admin (kado + etwal + piblisite): <b>${htg(D.admin)}</b>
+      <div class="row"><button class="btn alt" style="margin-top:6px" onclick="resetAdminTotal()">🔄 Remize Kont Admin a 0 HTG</button></div>
+    </div>
+    <div class="row"><button class="btn ads-btn" onclick="syncFromSupabase(true)">🔄 Rafrechi done Supabase</button><button class="btn alt" onclick="testJB()">+ Ajoute JB tès</button><button class="btn alt" onclick="testFans()">+ Ajoute 2K abone</button></div>
+    <div class="row"><button class="btn alt" onclick="resetAllUserJB()">🔄 Remize tout JB a 0</button><button class="btn alt" onclick="resetEarningsTotal()">🔄 Remize rekonpans a 0</button></div>
+    <h3 style="margin:14px 0 0">Kòmand JB</h3>${od}
+    <h3 style="margin:14px 0 0">Kont itilizatè yo (${allUsers.length})</h3>${usersHtml}
+    <h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}
+    <h3 style="margin:14px 0 0">Retrè</h3>${w}
+    <h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`);
 }
 async function oAct(id,ok){
   const o=D.orders.find(x=>String(x.id)===String(id));
