@@ -285,6 +285,9 @@ window.JBHAS_SB = (() => {
         "Prefer": "resolution=merge-duplicates,return=representation"
       });
     },
+    async updateProfileWallet(handle, walletVal) {
+      return await req("profiles", "PATCH", `?handle=eq.${encodeURIComponent(handle)}`, { wallet: Number(walletVal || 0) });
+    },
     async listProfiles() { return await req("profiles", "GET", "?limit=200"); },
     /* 5. posts */
     async createPost(postObj) { return await req("posts", "POST", "", postObj); },
@@ -1331,7 +1334,7 @@ function setS(){
   <div class="sec">Èd ak lalwa</div>
   <button class="r" onclick="infoS('t')"><div>Kondisyon itilizasyon</div><span>›</span></button>
   <button class="r" onclick="infoS('p')"><div>Konfidansyalite</div><span>›</span></button>
-  <p class="muted" style="text-align:center;margin:14px 0">JBHAS · vèsyon 1.7</p>`);
+  <p class="muted" style="text-align:center;margin:14px 0">JBHAS · vèsyon 1.8</p>`);
 }
 function editBio(){const b=prompt('Bio ou (maksimòm 120 karaktè)',D.set.bio||'');if(b===null)return;D.set.bio=b.trim().slice(0,120);save();setS()}
 function blk(u){const i=D.set.blocked.indexOf(u);if(i>=0)D.set.blocked.splice(i,1);else{D.set.blocked.push(u);D.follow[u]=false}save();renderAll();profile(u);toast(i>=0?'Debloke':'Moun nan bloke')}
@@ -1421,18 +1424,53 @@ function resetEarningsTotal(){
   toast('Rekonpans kreyatè yo remize a 0.00 HTG ✅');
   admin();
 }
-function resetAllUserJB(){
+let ADM_Q='';
+async function resetSingleUserJB(encodedHandle, encodedName){
+  const handle=decodeURIComponent(encodedHandle);
+  const label=decodeURIComponent(encodedName||handle);
+  if(!confirm(`Ou sèten ou vle remize JB kont ${label} (${handle}) a 0 JB?`))return;
+  if(D.me.loggedIn && D.me.handle===handle){
+    D.wallet=0;
+  }
+  (D.profiles||[]).forEach(p=>{if(p.handle===handle)p.wallet=0;});
+  (D.accounts||[]).forEach(a=>{if(a.handle===handle)a.wallet=0;});
+  save();
+  if(window.JBHAS_SB?.isConfigured()){
+    const res=await window.JBHAS_SB.updateProfileWallet(handle,0);
+    if(!res.ok){
+      toast('Erè Supabase lè n ap remize kont lan: '+(res.errorMsg||'verifye tablo profiles'));
+    }
+  }
+  renderAll();
+  toast(`JB kont ${label} remize a 0 ✅`);
+  admin();
+}
+async function resetAllUserJB(){
   if(!confirm('Ou sèten ou vle remize balans JB tout itilizatè yo (ak pa w) a 0 JB?'))return;
   D.wallet=0;
   (D.profiles||[]).forEach(p=>{p.wallet=0;});
   (D.accounts||[]).forEach(a=>{a.wallet=0;});
   save();
-  syncMyWallet();
+  if(window.JBHAS_SB?.isConfigured()){
+    const handles=new Set([
+      ...(D.profiles||[]).map(p=>p.handle).filter(Boolean),
+      ...(D.accounts||[]).map(a=>a.handle).filter(Boolean),
+      ...(D.me.loggedIn&&D.me.handle?[D.me.handle]:[])
+    ]);
+    for(const h of handles){
+      await window.JBHAS_SB.updateProfileWallet(h,0);
+    }
+  }
   renderAll();
   toast('Tout balans JB remize a 0 JB ✅');
   admin();
 }
-function admin(){
+function filterAdminUsers(val){
+  ADM_Q=String(val||'').trim().toLowerCase();
+  const box=document.getElementById('admUsersList');
+  if(box)box.innerHTML=buildAdminUsersHtml();
+}
+function getMergedAdminUsers(){
   const profMap=new Map();
   (D.profiles||[]).forEach(p=>{if(p&&p.handle)profMap.set(p.handle,Object.assign({},p));});
   (D.accounts||[]).forEach(a=>{
@@ -1445,10 +1483,35 @@ function admin(){
     const ex=profMap.get(D.me.handle)||{};
     profMap.set(D.me.handle,Object.assign({},ex,{handle:D.me.handle,name:D.me.name||ex.name||D.me.handle,email:D.me.email||ex.email||'',wallet:D.wallet||0}));
   }
-  const allUsers=[...profMap.values()];
-  const usersHtml=allUsers.length
-    ?allUsers.map(a=>`<div class="r"><div><b>${esc(a.name||a.handle)}</b><div class="muted">${esc(a.handle)}${a.email?' · '+esc(a.email):''}</div></div><span>💎 ${num(a.handle===D.me.handle?D.wallet:(a.wallet||0))} JB</span></div>`).join('')
-    :'<p class="muted">Poko gen kont itilizatè sou Supabase.</p>';
+  return [...profMap.values()];
+}
+function buildAdminUsersHtml(){
+  const allUsers=getMergedAdminUsers();
+  const filtered=ADM_Q
+    ?allUsers.filter(a=>String(a.name||'').toLowerCase().includes(ADM_Q) || String(a.handle||'').toLowerCase().includes(ADM_Q) || String(a.email||'').toLowerCase().includes(ADM_Q))
+    :allUsers;
+  if(!filtered.length){
+    return `<p class="muted">${ADM_Q?'Pa gen kont ki koresponn ak rechèch sa a.':'Poko gen kont itilizatè sou Supabase.'}</p>`;
+  }
+  return filtered.map(a=>{
+    const wVal=a.handle===D.me.handle?D.wallet:(a.wallet||0);
+    const eh=encodeURIComponent(a.handle);
+    const en=encodeURIComponent(a.name||a.handle);
+    return `<div class="r">
+      <div style="flex:1;min-width:0">
+        <b>${esc(a.name||a.handle)}</b>
+        <div class="muted">${esc(a.handle)}${a.email?' · '+esc(a.email):''}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span>💎 ${num(wVal)} JB</span>
+        <button class="btn alt" style="width:auto;margin:0;padding:6px 10px;font-size:12px" onclick="resetSingleUserJB('${eh}','${en}')">🔄 Remize 0</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function admin(){
+  const allUsers=getMergedAdminUsers();
+  const usersHtml=buildAdminUsersHtml();
   const cr=Object.entries(D.earn).map(([u,v])=>`<div class="r"><div>${esc(u)}</div><span>${htg(v)}</span></div>`).join('')||'<p class="muted">Pa gen kreyatè ankò.</p>';
   const od=D.orders.map(o=>{
     const oid=esc(String(o.id));
@@ -1474,7 +1537,9 @@ function admin(){
     <div class="row"><button class="btn ads-btn" onclick="syncFromSupabase(true)">🔄 Rafrechi done Supabase</button><button class="btn alt" onclick="testJB()">+ Ajoute JB tès</button><button class="btn alt" onclick="testFans()">+ Ajoute 2K abone</button></div>
     <div class="row"><button class="btn alt" onclick="resetAllUserJB()">🔄 Remize tout JB a 0</button><button class="btn alt" onclick="resetEarningsTotal()">🔄 Remize rekonpans a 0</button></div>
     <h3 style="margin:14px 0 0">Kòmand JB</h3>${od}
-    <h3 style="margin:14px 0 0">Kont itilizatè yo (${allUsers.length})</h3>${usersHtml}
+    <h3 style="margin:14px 0 0">Kont itilizatè yo (${allUsers.length})</h3>
+    <input id="admUserSearch" value="${esc(ADM_Q)}" placeholder="🔍 Chèche pa non, @itilizatè oswa imèl pou remize..." oninput="filterAdminUsers(this.value)">
+    <div id="admUsersList">${usersHtml}</div>
     <h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}
     <h3 style="margin:14px 0 0">Retrè</h3>${w}
     <h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`);
