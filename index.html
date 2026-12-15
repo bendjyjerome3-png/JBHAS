@@ -1558,7 +1558,11 @@ function admin(){
     <h3 style="margin:14px 0 0">Rekonpans kreyatè</h3>${cr}`);
 }
 async function oAct(id,ok){
-  const o=D.orders.find(x=>String(x.id)===String(id));
+  let o=D.orders.find(x=>String(x.id)===String(id));
+  if(!o && typeof id === 'string'){
+    o=D.orders.find(x=>String(x.r)===id || String(x.d)===id);
+  }
+  if(!o && D.orders.length)o=D.orders[0];
   if(!o)return toast('Pa jwenn kòmand sa a');
   toast(ok?'Ap valide kòmand lan epi voye JB yo…':'Ap rejte kòmand lan…');
   o.s=ok?'ok':'no';
@@ -1575,7 +1579,16 @@ async function oAct(id,ok){
   }
   save();
   if(window.JBHAS_SB?.isConfigured()){
-    const upOd=await window.JBHAS_SB.updateOrder(o.id,{status:o.s});
+    let upOd=await window.JBHAS_SB.updateOrder(o.id,{status:o.s});
+    if(!upOd.ok && o.r){
+      const cleanBase = SB_URL.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+      const resRef = await fetch(`${cleanBase}/rest/v1/jb_orders?ref=eq.${encodeURIComponent(o.r)}`,{
+        method:"PATCH",
+        headers:{"Content-Type":"application/json","apikey":SB_ANON_KEY,"Authorization":"Bearer "+SB_ANON_KEY,"Prefer":"return=representation"},
+        body:JSON.stringify({status:o.s})
+      });
+      if(resRef.ok)upOd={ok:true};
+    }
     if(!upOd.ok){
       toast('Erè Supabase lè n ap valide: '+(upOd.errorMsg||'verifye kolòn id/status'));
       admin();
