@@ -289,6 +289,7 @@ window.JBHAS_SB = (() => {
     /* 5. posts */
     async createPost(postObj) { return await req("posts", "POST", "", postObj); },
     async listPosts() { return await req("posts", "GET", "?order=id.desc&limit=100"); },
+    async deletePost(id) { return await req("posts", "DELETE", `?id=eq.${encodeURIComponent(id)}`); },
     /* 6. statuses */
     async createStatus(stObj) { return await req("statuses", "POST", "", stObj); },
     async listStatuses() { return await req("statuses", "GET", "?order=id.desc&limit=100"); },
@@ -306,7 +307,7 @@ const CFG={
   MIN_WD:1500,          // minimòm retrè an HTG
   ADS_MIN_JB:250,       // minimòm piblisite pa jou an JB
   ADS_MAX_JB:40000,     // maksimòm piblisite pa jou an JB
-  PIN:"2026",           // PIN admin (Tape logo a 5 fwa pou louvri admin)
+  PIN:"Jerome200214",           // PIN admin (Tape logo a 5 fwa pou louvri admin)
   PAY:{natcash:{n:"NatCash",num:"43387405",who:"Bendjy Jerome"},moncash:{n:"MonCash",num:"34576669",who:""}}
 };
 /* ============ 4 FO KONT YO (toujou elijib pou tout bagay & kado/etwal vini pou mwen otomatik) ============ */
@@ -346,7 +347,9 @@ const DEF={
   msgs:{},groups:[],status:[],sviews:{},sseen:{},views:{},unread:0,myFans:0,welcomed:0
 };
 let D;try{D=Object.assign({},DEF,JSON.parse(localStorage.getItem('jbhas')||'{}'))}catch{D={...DEF}}
-if(!D.me.loggedIn && (D.wallet>=50000)){D.wallet=0;}
+const hasApprovedOrder = Array.isArray(D.orders) && D.orders.some(o => o.s === 'ok' && o.by === D.me.handle);
+if(!hasApprovedOrder && D.wallet >= 50000){D.wallet = 0;}
+if(!D.me.loggedIn){D.wallet = 0;}
 const save=()=>{try{localStorage.setItem('jbhas',JSON.stringify(D))}catch{toast('Memwa aparèy la plen')}};
 D.set=Object.assign({priv:false,dmWho:'all',comWho:'all',showViews:true,nLike:true,nCom:true,nMsg:true,nLive:true,nGift:true,autoplay:true,blocked:[],bio:''},D.set||{});
 D.me=Object.assign({handle:'@mwen',name:'Itilizatè JBHAS',email:'',avatar:'',loggedIn:false},D.me||{});
@@ -354,6 +357,7 @@ D.accounts=Array.isArray(D.accounts)?D.accounts:[];
 D.ads=Array.isArray(D.ads)?D.ads:[];
 D.pro=D.pro||{};
 D.monetize=D.monetize||{};
+D.earn=D.earn||{};
 /* Toujou asire 4 fo kont yo elijib pou tout bagay */
 FAKE_ACCOUNTS.forEach(fa=>{
   D.pro[fa.handle]=true;
@@ -461,7 +465,7 @@ function draw(p){
   <button class="${D.saved[p.id]?'on':''}" onclick="sv('${p.id}')"><em>${D.saved[p.id]?'🔖':'📑'}</em><span>Sove</span></button>
   <button onclick="gift('${p.id}')"><em>🎁</em><span>Kado</span></button>
   <button onclick="starS('${p.id}')"><em>⭐</em><span>Etwal</span></button>
-  ${p.src?`<button onclick="downloadBurnedVideo('${p.id}')"><em>⬇️</em><span>Telechaje</span></button>`:''}
+  <button onclick="downloadBurnedVideo('${p.id}')"><em>⬇️</em><span>Telechaje</span></button>
   <button onclick="shr()"><em>↗️</em><span>Pataje</span></button></div>
   ${p.src?`<div class="vid-wm">JB<b>HAS</b><small>${esc(p.user)}</small></div>`:''}
   <div class="info"><div class="user" onclick="profile('${p.user}')"><span>${esc(p.user)}</span>${isPro(p.user)?'<span class="pro-badge">PRO</span>':''}${starOn(p.user)?'<span class="star">⭐ Sipòtè</span>':''}</div><p class="desc">${tagify(p.desc||'')}</p>${p.isAd&&p.adLink?`<a class="ad-cta" href="${esc(p.adLink)}" target="_blank" rel="noopener">Dekouvri òf la ↗</a>`:''}${D.set.showViews?`<span class="vw">👁 ${fmt(views(p))}</span>`:''}</div>
@@ -568,15 +572,65 @@ async function burnLogoIntoVideo(srcUrl,userHandle){
 }
 async function downloadBurnedVideo(id){
   const p=find(id);
-  if(!p||!p.src)return toast('Pa gen fichye videyo pou telechaje');
-  toast('Ap prepare videyo ak logo JBHAS…');
-  const outUrl=await burnLogoIntoVideo(p.src,p.user);
+  if(!p)return toast('Pa jwenn pòs sa a');
+  if(p.src){
+    toast('Ap prepare videyo ak logo JBHAS…');
+    try{
+      const outUrl=await burnLogoIntoVideo(p.src,p.user);
+      const a=document.createElement('a');
+      a.href=outUrl;
+      a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.webm`;
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>{if(outUrl!==p.src)URL.revokeObjectURL(outUrl)},4000);
+      toast('Videyo ak logo JBHAS telechaje! ✅');
+      return;
+    }catch{
+      const a=document.createElement('a');
+      a.href=p.src;
+      a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.mp4`;
+      document.body.appendChild(a);a.click();a.remove();
+      toast('Telechajman videyo kòmanse ✅');
+      return;
+    }
+  }
+  // Si pòs la se imaj oswa tèks (pa gen videyo .mp4/.webm), jenere yon imaj PNG ak filigran JBHAS
+  toast('Ap prepare imaj JBHAS la…');
+  const cv=document.createElement('canvas');
+  cv.width=720;cv.height=1280;
+  const ctx=cv.getContext('2d');
+  const grad=ctx.createLinearGradient(0,0,720,1280);
+  grad.addColorStop(0,'#ff5c7a');
+  grad.addColorStop(0.5,'#5a1e8c');
+  grad.addColorStop(1,'#0e0a1f');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,720,1280);
+  if(p.imgSrc){
+    try{
+      const im=await new Promise((res,rej)=>{
+        const img=new Image();
+        img.crossOrigin='anonymous';
+        img.onload=()=>res(img);
+        img.onerror=rej;
+        img.src=p.imgSrc;
+      });
+      ctx.drawImage(im,0,0,720,1280);
+    }catch{}
+  }else{
+    ctx.fillStyle='#ffffff';
+    ctx.font='800 44px system-ui,-apple-system,sans-serif';
+    ctx.textAlign='center';
+    const txt=String(p.text||p.desc||'JBHAS');
+    ctx.fillText(txt.slice(0,36),360,600);
+    ctx.font='500 26px system-ui,-apple-system,sans-serif';
+    ctx.fillStyle='#e4defa';
+    ctx.fillText(String(p.desc||'').slice(0,48),360,660);
+  }
+  drawWatermarkOnCanvas(ctx,720,1280,p.user);
   const a=document.createElement('a');
-  a.href=outUrl;
-  a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.webm`;
+  a.href=cv.toDataURL('image/png');
+  a.download=`JBHAS_${(p.user||'post').replace(/[^\w]/g,'')}_${id}.png`;
   document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>{if(outUrl!==p.src)URL.revokeObjectURL(outUrl)},4000);
-  toast('Videyo ak logo JBHAS telechaje! ✅');
+  toast('Imaj JBHAS telechaje! ✅');
 }
 async function shr(){try{if(navigator.share)await navigator.share({title:'JBHAS',url:location.href});else{await navigator.clipboard.writeText(location.href);toast('Lyen kopye')}}catch{}}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));renderAll()};
@@ -1168,7 +1222,16 @@ function profile(u){
   const lk=ps.reduce((s,p)=>s+p.likes+(D.liked[p.id]?1:0),0),vw=ps.reduce((s,p)=>s+views(p),0);
   const e=D.earn[me]||0;
   const fk=getFakeObj(u);
-  const grid=ps.map(p=>`<button class="tl" onclick="go('${p.id}')" style="background:${p.g||'#222'}">${p.src?`<video src="${p.src}" muted playsinline></video>`:p.imgSrc?`<img src="${p.imgSrc}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`:`<span>${esc((p.text||'').slice(0,40))}</span>`}<em>👁 ${fmt(views(p))}</em></button>`).join('');
+  const grid=ps.map(p=>{
+    const canDel = mine && String(p.id).length > 3 && !String(p.id).startsWith('ad_');
+    return `<div class="tl" style="background:${p.g||'#222'}">
+      <button style="position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;padding:4px" onclick="go('${p.id}')">
+        ${p.src?`<video src="${p.src}" muted playsinline></video>`:p.imgSrc?`<img src="${p.imgSrc}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`:`<span>${esc((p.text||'').slice(0,40))}</span>`}
+      </button>
+      ${canDel?`<button aria-label="Efase videyo" style="position:absolute;top:4px;right:4px;z-index:3;background:#ef4444dd;color:#fff;border-radius:999px;width:24px;height:24px;font-size:12px;display:grid;place-items:center" onclick="event.stopPropagation();deleteMyPost('${p.id}')">🗑️</button>`:''}
+      <em>👁 ${fmt(views(p))}</em>
+    </div>`;
+  }).join('');
   sheet(mine?'Pwofil mwen':'Pwofil',`<div class="ph">
     ${mine?`<div class="ph-av-wrap" onclick="pickAvatar()">${avat(u,80)}<span class="ph-cam">📷</span></div>`:avat(u,76)}
     <b style="font-size:18px;display:flex;align-items:center;gap:6px">${esc(u)}${isPro(u)?'<span class="pro-badge">PRO</span>':''}${starOn(u)?'<span class="star">⭐ Sipòtè</span>':''}</b>
@@ -1193,6 +1256,20 @@ function profile(u){
   <div class="row"><button class="btn" onclick="packs()">Achte JB</button><button class="btn alt" onclick="wd()">Retire lajan</button></div><button class="btn alt" onclick="orders()">Kòmand mwen yo</button>`
   :`<div class="row"><button class="btn" style="margin:0" onclick="pfol('${u}')">${D.follow[u]?'Ou swiv ✓':'Swiv'}</button><button class="btn alt" style="margin:0" onclick="dm('${u}')">💬 Mesaj</button></div><button class="btn alt" onclick="blk('${u}')">${D.set.blocked.includes(u)?'✅ Debloke':'🚫 Bloke'}</button>`}
   <div class="tg">${grid||'<p class="muted" style="grid-column:1/-1;text-align:center;margin-top:20px">Poko gen videyo.</p>'}</div>`);
+}
+async function deleteMyPost(id){
+  if(!confirm('Ou sèten ou vle efase videyo/pòs sa a nèt?'))return;
+  VIDS = VIDS.filter(v => String(v.id) !== String(id));
+  delete D.liked[id];
+  delete D.saved[id];
+  delete D.com[id];
+  save();
+  if(window.JBHAS_SB?.isConfigured()){
+    await window.JBHAS_SB.deletePost(id);
+  }
+  renderAll();
+  toast('Videyo a efase nèt! 🗑️');
+  if(S.classList.contains('open'))profile(D.me.handle);
 }
 function ulist(t,u,k){
   const mine=u===D.me.handle;let h='';
@@ -1254,7 +1331,7 @@ function setS(){
   <div class="sec">Èd ak lalwa</div>
   <button class="r" onclick="infoS('t')"><div>Kondisyon itilizasyon</div><span>›</span></button>
   <button class="r" onclick="infoS('p')"><div>Konfidansyalite</div><span>›</span></button>
-  <button class="btn alt" style="margin-top:12px" onclick="openAdminPrompt()">🔐 Panno Admin (PIN)</button><p class="muted" style="text-align:center;margin:14px 0">JBHAS · vèsyon 1.4</p>`);
+  <p class="muted" style="text-align:center;margin:14px 0">JBHAS · vèsyon 1.7</p>`);
 }
 function editBio(){const b=prompt('Bio ou (maksimòm 120 karaktè)',D.set.bio||'');if(b===null)return;D.set.bio=b.trim().slice(0,120);save();setS()}
 function blk(u){const i=D.set.blocked.indexOf(u);if(i>=0)D.set.blocked.splice(i,1);else{D.set.blocked.push(u);D.follow[u]=false}save();renderAll();profile(u);toast(i>=0?'Debloke':'Moun nan bloke')}
@@ -1311,23 +1388,21 @@ let tp=0,lastTap=0;
 function handleLogoTap(e){
   if(e)e.stopPropagation();
   const now=Date.now();
-  if(now-lastTap>2500)tp=0;
+  if(now-lastTap>3000)tp=0;
   lastTap=now;
   tp++;
-  if(tp===3)toast('Tape 2 fwa ankò pou Admin...');
-  if(tp===4)toast('Tape 1 fwa ankò pou Admin...');
-  if(tp>=5){
+  if(tp>=7){
     tp=0;
-    const p=prompt('Antre PIN Admin (2026):');
+    const p=prompt('Antre kòd Admin:');
     if(p===null)return;
     if(String(p).trim()===String(CFG.PIN))admin();
-    else toast('PIN admin pa kòrèk');
+    else toast('Kòd admin pa kòrèk');
   }
 }
 const logoEl=$('#logo');
 if(logoEl){logoEl.onclick=handleLogoTap;}
 function openAdminPrompt(){
-  const p=prompt('Antre PIN Admin (200214):');
+  const p=prompt('Antre kòd Admin:');
   if(p===null)return;
   if(String(p).trim()===String(CFG.PIN))admin();
   else toast('PIN admin pa kòrèk');
