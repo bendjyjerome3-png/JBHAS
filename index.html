@@ -102,6 +102,16 @@ input,select,textarea{width:100%;background:#0004;border:1px solid #fff3;border-
 .sf{padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;gap:8px;align-items:center}
 .sf input{margin:0}.sf .btn{margin:0;width:auto;padding:11px 16px}
 .gp{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.gp button{width:38px;height:38px;border-radius:50%;border:2px solid #fff4}.gp .on{border-color:#fff}
+/* ---- UPLOAD PROGRESS MODAL (1% -> 100%) ---- */
+#upOv{position:absolute;inset:0;z-index:95;background:rgba(10,6,24,.88);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:24px}
+#upOv.on{display:flex}
+.up-box{width:100%;max-width:340px;background:var(--panel);border:1px solid #fff2;border-radius:18px;padding:22px 18px;text-align:center;box-shadow:0 12px 36px #000b}
+.up-title{font-weight:800;font-size:17px;margin-bottom:6px}
+.up-sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+.up-pct{font-size:32px;font-weight:900;color:var(--accent2);margin-bottom:10px;font-variant-numeric:tabular-nums}
+.up-bar{width:100%;height:12px;background:#0006;border-radius:999px;overflow:hidden;border:1px solid #fff2}
+.up-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--blue),var(--accent),var(--accent2));border-radius:999px;transition:width .18s ease}
+.tl-play{position:absolute;top:6px;left:6px;z-index:2;background:#0008;color:#fff;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:700;pointer-events:none}
 /* ---- MESAJ / KÒMANTÈ ---- */
 .tb{display:flex;gap:6px;margin-bottom:6px}.tb button{flex:1;padding:8px 0;border-radius:10px;background:#fff1;font-weight:600;font-size:14px}.tb .on{background:var(--accent)}
 .cm{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}.cm>button{flex:none}
@@ -201,6 +211,14 @@ input,select,textarea{width:100%;background:#0004;border:1px solid #fff3;border-
       <div class="ctl" style="align-items:center"><button onclick="recClose()" aria-label="Fèmen">✕</button><button class="rb" id="rbtn" aria-label="Anrejistre" onclick="recToggle()"></button><button onclick="recFlip()" aria-label="Chanje kamera">🔄</button></div>
     </div>
   </div>
+    <div id="upOv">
+    <div class="up-box">
+      <div class="up-title" id="upTitle">Ap pibliye videyo a…</div>
+      <div class="up-sub" id="upSub">Tanpri pa fèmen paj la pandan l ap chaje sou Supabase</div>
+      <div class="up-pct" id="upPct">1%</div>
+      <div class="up-bar"><div class="up-fill" id="upFill"></div></div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
   <input type="file" id="file" accept="video/*" hidden>
   <input type="file" id="sfile" accept="image/*,video/*" hidden>
@@ -224,6 +242,8 @@ window.JBHAS_SB = (() => {
     SB_ANON_KEY.length > 15 &&
     !SB_ANON_KEY.includes("PASTE_YOUR_");
 
+  const getBase = () => SB_URL.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+
   const headers = (extra = {}) => Object.assign({
     "Content-Type": "application/json",
     "apikey": SB_ANON_KEY,
@@ -234,8 +254,7 @@ window.JBHAS_SB = (() => {
   async function req(table, method = "GET", query = "", body = null, extraHeaders = {}) {
     if (!isConfigured()) return { ok: false, unconfigured: true, data: null };
     try {
-      const cleanBase = SB_URL.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
-      const url = `${cleanBase}/rest/v1/${table}${query}`;
+      const url = `${getBase()}/rest/v1/${table}${query}`;
       const res = await fetch(url, {
         method,
         headers: headers(extraHeaders),
@@ -260,9 +279,71 @@ window.JBHAS_SB = (() => {
     }
   }
 
+  /* Upload fichye/blob dirèkteman nan Supabase Storage bucket 'videos' avèk pwogresyon 1% -> 100% */
+  function uploadMedia(fileOrBlob, folder = "posts", onProgress = null) {
+    if (!isConfigured()) return Promise.resolve({ ok: false, errorMsg: "Supabase pa konfigire" });
+    return new Promise((resolve) => {
+      try {
+        const base = getBase();
+        const mime = fileOrBlob.type || "video/mp4";
+        let ext = "mp4";
+        if (mime.includes("webm")) ext = "webm";
+        else if (mime.includes("quicktime") || mime.includes("mov")) ext = "mov";
+        else if (mime.includes("jpeg") || mime.includes("jpg")) ext = "jpg";
+        else if (mime.includes("png")) ext = "png";
+        else if (mime.includes("webp")) ext = "webp";
+        const safeName = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const uploadUrl = `${base}/storage/v1/object/videos/${safeName}`;
+        const publicUrl = `${base}/storage/v1/object/public/videos/${safeName}`;
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", uploadUrl, true);
+        xhr.setRequestHeader("apikey", SB_ANON_KEY);
+        xhr.setRequestHeader("Authorization", "Bearer " + SB_ANON_KEY);
+        xhr.setRequestHeader("Content-Type", mime);
+        xhr.setRequestHeader("x-upsert", "true");
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && typeof onProgress === "function") {
+            const pct = Math.max(1, Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+            onProgress(pct);
+          }
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            if (typeof onProgress === "function") onProgress(100);
+            state.connected = true;
+            state.lastOk = `Storage upload OK · ${new Date().toLocaleTimeString()}`;
+            resolve({ ok: true, publicUrl });
+          } else {
+            let errMsg = "HTTP " + xhr.status;
+            try {
+              const parsed = JSON.parse(xhr.responseText);
+              errMsg = parsed.message || parsed.error || errMsg;
+            } catch {}
+            state.lastError = `[Storage] ${errMsg}`;
+            resolve({ ok: false, errorMsg: errMsg });
+          }
+        };
+
+        xhr.onerror = () => {
+          state.lastError = "[Storage] Erè rezo pandan upload la";
+          resolve({ ok: false, errorMsg: state.lastError });
+        };
+
+        if (typeof onProgress === "function") onProgress(1);
+        xhr.send(fileOrBlob);
+      } catch (err) {
+        resolve({ ok: false, errorMsg: err?.message || "Erè upload" });
+      }
+    });
+  }
+
   return {
     state,
     isConfigured,
+    uploadMedia,
     async testConnection() {
       const r = await req("jb_orders", "GET", "?select=id&limit=1");
       return r;
@@ -285,13 +366,17 @@ window.JBHAS_SB = (() => {
         "Prefer": "resolution=merge-duplicates,return=representation"
       });
     },
+    async updateProfileFields(handle, patch) {
+      return await req("profiles", "PATCH", `?handle=eq.${encodeURIComponent(handle)}`, patch);
+    },
     async updateProfileWallet(handle, walletVal) {
       return await req("profiles", "PATCH", `?handle=eq.${encodeURIComponent(handle)}`, { wallet: Number(walletVal || 0) });
     },
-    async listProfiles() { return await req("profiles", "GET", "?limit=200"); },
+    async listProfiles() { return await req("profiles", "GET", "?limit=300"); },
     /* 5. posts */
     async createPost(postObj) { return await req("posts", "POST", "", postObj); },
-    async listPosts() { return await req("posts", "GET", "?order=id.desc&limit=100"); },
+    async updatePost(id, patch) { return await req("posts", "PATCH", `?id=eq.${encodeURIComponent(id)}`, patch); },
+    async listPosts() { return await req("posts", "GET", "?order=id.desc&limit=150"); },
     async deletePost(id) { return await req("posts", "DELETE", `?id=eq.${encodeURIComponent(id)}`); },
     /* 6. statuses */
     async createStatus(stObj) { return await req("statuses", "POST", "", stObj); },
@@ -580,6 +665,87 @@ async function burnLogoIntoVideo(srcUrl,userHandle){
     vid.onerror=()=>resolve(srcUrl);
   });
 }
+
+function showUploadProgress(pct, title = "Ap pibliye videyo a…", sub = "Tanpri pa fèmen paj la pandan l ap chaje sou Supabase") {
+  const ov = $('#upOv');
+  if (!ov) return;
+  ov.classList.add('on');
+  $('#upTitle').textContent = title;
+  $('#upSub').textContent = sub;
+  const p = Math.max(1, Math.min(100, Math.round(pct)));
+  $('#upPct').textContent = p + '%';
+  $('#upFill').style.width = p + '%';
+}
+function hideUploadProgress() {
+  const ov = $('#upOv');
+  if (ov) ov.classList.remove('on');
+}
+function captureVideoThumbnail(srcUrl) {
+  return new Promise((resolve) => {
+    try {
+      const v = document.createElement('video');
+      v.src = srcUrl;
+      v.muted = true;
+      v.playsInline = true;
+      v.crossOrigin = 'anonymous';
+      v.preload = 'auto';
+      let done = false;
+      const finish = (dataUrl = '') => {
+        if (done) return;
+        done = true;
+        resolve(dataUrl);
+      };
+      v.onloadeddata = () => {
+        try {
+          v.currentTime = Math.min(0.4, (v.duration || 1) * 0.1);
+        } catch {
+          try {
+            const c = document.createElement('canvas');
+            c.width = 360;
+            c.height = 640;
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            finish(c.toDataURL('image/jpeg', 0.72));
+          } catch { finish(''); }
+        }
+      };
+      v.onseeked = () => {
+        try {
+          const w = v.videoWidth || 360;
+          const h = v.videoHeight || 640;
+          const scale = Math.min(1, 420 / Math.max(w, h));
+          const c = document.createElement('canvas');
+          c.width = Math.max(180, Math.round(w * scale));
+          c.height = Math.max(240, Math.round(h * scale));
+          c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+          finish(c.toDataURL('image/jpeg', 0.75));
+        } catch { finish(''); }
+      };
+      v.onerror = () => finish('');
+      setTimeout(() => finish(''), 4000);
+    } catch { resolve(''); }
+  });
+}
+async function syncAnyUserProfile(handle) {
+  if (!handle || !window.JBHAS_SB?.isConfigured()) return;
+  const cleanHandle = String(handle).trim();
+  const existing = (D.profiles || []).find(p => String(p.handle).toLowerCase() === cleanHandle.toLowerCase());
+  const isMe = cleanHandle.toLowerCase() === String(D.me.handle).toLowerCase();
+  const walletVal = isMe ? Number(D.wallet || 0) : Number(existing?.wallet || 0);
+  const earnVal = Number(D.earn[cleanHandle] || D.earn[existing?.handle] || existing?.earn || 0);
+  const payload = {
+    handle: existing?.handle || cleanHandle,
+    name: isMe ? (D.me.name || cleanHandle) : (existing?.name || cleanHandle),
+    email: isMe ? (D.me.email || '') : (existing?.email || ''),
+    bio: isMe ? (D.set.bio || '') : (existing?.bio || ''),
+    avatar: isMe ? (D.me.avatar || '') : (existing?.avatar || ''),
+    wallet: walletVal,
+    earn: earnVal,
+    pro: !!(D.pro[cleanHandle] || D.pro[existing?.handle]),
+    monetize: !!(D.monetize[cleanHandle] || D.monetize[existing?.handle])
+  };
+  await window.JBHAS_SB.upsertProfile(payload);
+}
+
 async function downloadBurnedVideo(id){
   const p=find(id);
   if(!p)return toast('Pa jwenn pòs sa a');
@@ -839,17 +1005,19 @@ function monetizeSheet(){
     ${activeMon?`<div class="ok-box">✅ Kont ou aktive pou resevwa kado ak etwal sou JBHAS.</div>`:''}
   `);
 }
-function activatePro(){
+async function activatePro(){
   D.pro[D.me.handle]=true;
   save();
+  await syncAnyUserProfile(D.me.handle);
   renderAll();
   toast('Kont Pwofesyonèl aktive! ✅');
   monetizeSheet();
 }
-function acceptMonetize(){
+async function acceptMonetize(){
   if(!isPro(D.me.handle))return toast('Aktive Kont Pwofesyonèl la dabò');
   D.monetize[D.me.handle]=true;
   save();
+  await syncAnyUserProfile(D.me.handle);
   renderAll();
   toast('Monetization aktive avèk siksè! 💰');
   monetizeSheet();
@@ -1018,6 +1186,7 @@ function send(i){
     pushN(`${D.me.handle} voye ${g.e} ${g.n} bay ${p.user}`,'Gift');
   }
   save();syncMyWallet();
+  syncAnyUserProfile(isFake(p.user)?D.me.handle:p.user);
   $('#wal').textContent='💎 '+num(D.wallet);closeS();setTimeout(()=>fx(g,D.me.handle),250);
 }
 function fx(g,who){
@@ -1082,7 +1251,9 @@ function starBuy(d){
     D.earn[p.user]=(D.earn[p.user]||0)+h;
     pushN(`${D.me.handle} sipòte ${p.user} ak yon etwal ⭐`);
   }
-  save();syncMyWallet();closeS();renderAll();
+  save();syncMyWallet();
+  syncAnyUserProfile(isFake(p.user)?D.me.handle:p.user);
+  closeS();renderAll();
   toast('⭐ Etwal voye avèk siksè!');
   fx({e:'⭐',n:'Etwal',t:4},D.me.handle)}
 /* ============ DEKOUVRI ============ */
@@ -1143,10 +1314,20 @@ let SV={l:[],i:0,t:0},curG=0;
 function stSheet(){curG=0;sheet('Nouvo statu',`<input id="stx" placeholder="Ekri yon statu…" maxlength="120"><div class="gp" id="gp">${GR.map((g,i)=>`<button aria-label="Koulè ${i+1}" class="${i?'':'on'}" style="background:${g}" onclick="curG=${i};document.querySelectorAll('#gp button').forEach((b,j)=>b.classList.toggle('on',j==${i}))"></button>`).join('')}</div><button class="btn" onclick="stText()">Pibliye tèks la</button><button class="btn alt" onclick="$('#sfile').click()">📷 Foto oswa videyo</button><p class="muted" style="margin-top:10px">Statu a rete 24 èdtan epi ou menm ak lòt moun ka wè l anwo nan paj la.</p>`)}
 function stAdd(o){const st=Object.assign({id:'m'+Date.now(),user:D.me.handle,ts:Date.now()},o);D.status.unshift(st);save();if(window.JBHAS_SB?.isConfigured()){window.JBHAS_SB.createStatus({id:st.id,user_handle:st.user,kind:st.kind,text:st.text||'',media_url:st.src&&!st.src.startsWith('blob:')?st.src:'',gradient:st.g||'',ts:st.ts})}closeS();renderAll();toast('Statu pibliye ✅')}
 function stText(){const t=$('#stx').value.trim();if(!t)return toast('Ekri yon bagay');stAdd({kind:'text',text:t,g:GR[curG]})}
-$('#sfile').onchange=e=>{
+$('#sfile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  if(f.type.startsWith('video/')){stAdd({kind:'vid',src:URL.createObjectURL(f)});toast('Videyo statu a rete sèlman pandan sesyon sa a');return}
-  const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,720/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);stAdd({kind:'img',src:c.toDataURL('image/jpeg',.7)})};im.src=r.result};r.readAsDataURL(f)};
+  if(f.type.startsWith('video/')){
+    let finalVidUrl=URL.createObjectURL(f);
+    if(window.JBHAS_SB?.isConfigured()){
+      showUploadProgress(1,'Ap mete videyo statu a…','Ap telechaje sou Supabase Storage');
+      const up=await window.JBHAS_SB.uploadMedia(f,'statuses',p=>showUploadProgress(p,'Ap mete videyo statu a…','Ap telechaje sou Supabase Storage'));
+      hideUploadProgress();
+      if(up.ok&&up.publicUrl)finalVidUrl=up.publicUrl;
+    }
+    stAdd({kind:'vid',src:finalVidUrl});
+    return;
+  }
+  const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,720/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);stAdd({kind:'img',src:c.toDataURL('image/jpeg',.72)})};im.src=r.result};r.readAsDataURL(f)};
 function openSt(u){SV.l=active().filter(s=>s.user===u).sort((a,b)=>a.ts-b.ts);const f=SV.l.findIndex(s=>!D.sseen[s.id]);SV.i=f<0?0:f;$('#sv').classList.add('on');showSt()}
 function showSt(){
   clearTimeout(SV.t);const s=SV.l[SV.i];if(!s)return closeSt();
@@ -1167,7 +1348,66 @@ function stViews(){clearTimeout(SV.t);const s=SV.l[SV.i],v=D.sviews[s.id]||[];sh
 function stDel(id){D.status=D.status.filter(s=>s.id!==id);save();closeSt();toast('Statu efase')}
 /* ============ KREYE ============ */
 function menu(){sheet('Kreye',`<button class="btn" onclick="recOpen()">🎬 Anrejistre videyo ak filte</button><button class="btn alt" onclick="$('#file').click();closeS()">📹 Voye yon videyo ki deja egziste</button><button class="btn alt" onclick="stSheet()">⭕ Mete yon statu</button><button class="btn ads-btn" onclick="adsSheet()">📢 Piblisite (Ads · 250 - 40,000 JB/jou)</button><button class="btn alt" onclick="goLive()">🔴 Ale Live</button>`)}
-$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const d=(prompt('Ekri yon deskripsyon (ou ka mete #hashtag)')||f.name.replace(/\.[^.]+$/,''))+'';const rawUrl=URL.createObjectURL(f);toast('Ap mete logo JBHAS sou videyo a…');const stampedUrl=await burnLogoIntoVideo(rawUrl,D.me.handle);const vp={id:Date.now(),user:D.me.handle,src:stampedUrl,desc:d,likes:0,views:0};VIDS.unshift(vp);if(window.JBHAS_SB?.isConfigured()){window.JBHAS_SB.createPost({id:vp.id,user_handle:vp.user,text:d.slice(0,80),description:vp.desc,gradient:GR[0],likes:0,views:0})}TAB='pou';renderAll();$('#feed').scrollTo({top:0});toast('Videyo ajoute ak logo JBHAS ✅')};
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const descInput=prompt('Ekri yon deskripsyon (ou ka mete #hashtag)',f.name.replace(/\.[^.]+$/,''));
+  if(descInput===null)return;
+  const d=(descInput||f.name.replace(/\.[^.]+$/,''))+'';
+  const rawUrl=URL.createObjectURL(f);
+  showUploadProgress(1,'Ap prepare videyo a…','Ap tire imaj kouvèti videyo a');
+  const thumbData=await captureVideoThumbnail(rawUrl);
+  let finalVideoUrl=rawUrl;
+  let uploadBlob=f;
+  if(f.size<=18*1024*1024){
+    showUploadProgress(5,'Ap mete logo JBHAS sou videyo a…','Tanpri rete tann yon ti moman');
+    const stampedUrl=await burnLogoIntoVideo(rawUrl,D.me.handle);
+    if(stampedUrl&&stampedUrl!==rawUrl){
+      try{
+        const bRes=await fetch(stampedUrl);
+        uploadBlob=await bRes.blob();
+        finalVideoUrl=stampedUrl;
+      }catch{}
+    }
+  }
+  if(window.JBHAS_SB?.isConfigured()){
+    showUploadProgress(8,'Ap telechaje videyo a sou Supabase…','1% jiska 100% — pa fèmen ekran an');
+    const upRes=await window.JBHAS_SB.uploadMedia(uploadBlob,'posts',pct=>{
+      showUploadProgress(pct,'Ap telechaje videyo a sou Supabase…',`Pwogresyon: ${pct}% — tout moun pral wè l`);
+    });
+    if(upRes.ok&&upRes.publicUrl){
+      finalVideoUrl=upRes.publicUrl;
+    }else{
+      hideUploadProgress();
+      toast('Erè upload videyo: '+(upRes.errorMsg||'verifye bucket videos sou Supabase'));
+      return;
+    }
+  }
+  const postId=Date.now();
+  const vp={id:postId,user:D.me.handle,src:finalVideoUrl,thumb:thumbData,desc:d,likes:0,views:0};
+  VIDS.unshift(vp);
+  if(window.JBHAS_SB?.isConfigured()){
+    showUploadProgress(100,'Ap anrejistre pòs la nan baz done a…','Preske fini!');
+    const dbRes=await window.JBHAS_SB.createPost({
+      id:vp.id,
+      user_handle:vp.user,
+      text:d.slice(0,80),
+      description:vp.desc,
+      video_url:finalVideoUrl,
+      thumb_url:thumbData||'',
+      gradient:GR[0],
+      likes:0,
+      views:0
+    });
+    if(!dbRes.ok){
+      hideUploadProgress();
+      toast('Erè baz done posts: '+(dbRes.errorMsg||'verifye kolòn video_url'));
+      return;
+    }
+  }
+  hideUploadProgress();
+  TAB='pou';renderAll();$('#feed').scrollTo({top:0});
+  toast('Videyo pibliye a 100% pou tout moun wè l ✅');
+};
 /* ============ LIVE: video, vwa, jwèt + envite + filte ============ */
 let LV={mode:'video',stream:null,scr:null,guests:[],f:0,post:0,ac:null,raf:0};
 function goLive(){sheet('Ale Live',`<button class="btn" onclick="startLive('video')">📹 Live video</button><button class="btn alt" onclick="startLive('voice')">🎙️ Live vwa (san kamera)</button><button class="btn alt" onclick="startLive('game')">🎮 Live jwèt (pataje ekran ou)</button><p class="muted" style="margin-top:10px">Nan live jwèt, ou pataje ekran an pandan kamera ou ka rete nan yon ti kare. Pataje ekran mache sou òdinatè; pifò telefòn pa sipòte l.</p>`)}
@@ -1236,7 +1476,7 @@ function profile(u){
     const canDel = mine && String(p.id).length > 3 && !String(p.id).startsWith('ad_');
     return `<div class="tl" style="background:${p.g||'#222'}">
       <button style="position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;padding:4px" onclick="go('${p.id}')">
-        ${p.src?`<video src="${p.src}" muted playsinline></video>`:p.imgSrc?`<img src="${p.imgSrc}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`:`<span>${esc((p.text||'').slice(0,40))}</span>`}
+        ${p.src?(p.thumb?`<img src="${p.thumb}" alt="Videyo" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><span class="tl-play">▶ Videyo</span>`:`<video src="${p.src}#t=0.2" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><span class="tl-play">▶ Videyo</span>`):p.imgSrc?`<img src="${p.imgSrc}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`:`<span>${esc((p.text||'').slice(0,40))}</span>`}
       </button>
       ${canDel?`<button aria-label="Efase videyo" style="position:absolute;top:4px;right:4px;z-index:3;background:#ef4444dd;color:#fff;border-radius:999px;width:24px;height:24px;font-size:12px;display:grid;place-items:center" onclick="event.stopPropagation();deleteMyPost('${p.id}')">🗑️</button>`:''}
       <em>👁 ${fmt(views(p))}</em>
@@ -1296,10 +1536,28 @@ function wd(){
   }
   if(e<CFG.MIN_WD)return sheet('Retire lajan',`<div class="card">Rekonpans ou: <b>${htg(e)}</b><br>Ou bezwen omwen <b>${htg(CFG.MIN_WD)}</b> pou fè yon retrè.</div>`);
   sheet('Retire lajan',`<div class="card">Disponib: <b>${htg(e)}</b></div><input id="wa" type="number" placeholder="Montan an HTG (min ${CFG.MIN_WD})" inputmode="decimal"><select id="wm"><option value="natcash">NatCash</option><option value="moncash">MonCash</option></select><input id="wn" placeholder="Nimewo ou" inputmode="tel"><button class="btn" onclick="wdGo()">Mande retrè</button>`)}
-function wdGo(){
+async function wdGo(){
   const a=parseFloat($('#wa').value),n=$('#wn').value.trim(),e=D.earn[D.me.handle]||0;
   if(!(a>=CFG.MIN_WD)||a>e||!n)return toast('Verifye montan an ak nimewo a');
-  const wdItem={id:Date.now(),by:D.me.handle,a,m:$('#wm').value,n,s:'pending',d:new Date().toLocaleString()};D.earn[D.me.handle]=e-a;D.wd.unshift(wdItem);save();if(window.JBHAS_SB?.isConfigured()){window.JBHAS_SB.createWithdrawal({id:wdItem.id,by_handle:wdItem.by,amount_htg:wdItem.a,method:wdItem.m,phone:wdItem.n,status:wdItem.s,created_label:wdItem.d})}sheet('Retrè mande',`<div class="card">Demand ou an voye. Admin lan ap peye w.</div>`)}
+  const wdItem={id:Date.now(),by:D.me.handle,a,m:$('#wm').value,n,s:'pending',d:new Date().toLocaleString()};
+  D.earn[D.me.handle]=Math.max(0,e-a);
+  D.wd.unshift(wdItem);
+  save();
+  if(window.JBHAS_SB?.isConfigured()){
+    await window.JBHAS_SB.createWithdrawal({
+      id:wdItem.id,
+      by_handle:wdItem.by,
+      amount_htg:wdItem.a,
+      method:wdItem.m,
+      phone:wdItem.n,
+      status:wdItem.s,
+      created_label:wdItem.d
+    });
+    await syncAnyUserProfile(D.me.handle);
+  }
+  renderAll();
+  sheet('Retrè mande',`<div class="card">Demand retrè <b>${htg(a)}</b> ou an anrejistre sou Supabase. Admin lan ap peye w sou ${CFG.PAY[wdItem.m]?.n||wdItem.m} (${esc(n)}).</div>`);
+}
 /* ============ PARAMÈT ============ */
 const sw=(k,l)=>`<button class="sw ${D.set[k]?'on':''}" onclick="tg('${k}')"><span>${l}</span><i></i></button>`;
 function tg(k){D.set[k]=!D.set[k];save();renderAll();setS()}
@@ -1388,10 +1646,50 @@ function recClose(){
   if(RC.on){RC.discard=true;recStop()}cancelAnimationFrame(RC.raf);
   RC.st?.getTracks().forEach(t=>t.stop());RC.st=null;$('#rv').srcObject=null;$('#rec').classList.remove('on');
 }
-function recDone(url){
+async function recDone(url){
   recClose();const d=prompt('Ekri yon deskripsyon (ou ka mete #hashtag)');
   if(d===null){URL.revokeObjectURL(url);return toast('Videyo anile')}
-  const rp={id:Date.now(),user:D.me.handle,src:url,desc:d||'Nouvo videyo',likes:0,views:0};VIDS.unshift(rp);if(window.JBHAS_SB?.isConfigured()){window.JBHAS_SB.createPost({id:rp.id,user_handle:rp.user,text:(d||'Nouvo videyo').slice(0,80),description:rp.desc,gradient:GR[1],likes:0,views:0})}TAB='pou';renderAll();$('#feed').scrollTo({top:0});toast('Videyo ajoute ✅');
+  const desc=(d||'Nouvo videyo')+'';
+  showUploadProgress(1,'Ap prepare videyo ou anrejistre a…','Ap tire imaj kouvèti');
+  const thumbData=await captureVideoThumbnail(url);
+  let finalVideoUrl=url;
+  if(window.JBHAS_SB?.isConfigured()){
+    try{
+      const blob=await (await fetch(url)).blob();
+      const upRes=await window.JBHAS_SB.uploadMedia(blob,'posts',pct=>{
+        showUploadProgress(pct,'Ap telechaje videyo a sou Supabase…',`Pwogresyon: ${pct}%`);
+      });
+      if(upRes.ok&&upRes.publicUrl){
+        finalVideoUrl=upRes.publicUrl;
+      }else{
+        hideUploadProgress();
+        toast('Erè upload: '+(upRes.errorMsg||'verifye bucket videos'));
+        return;
+      }
+    }catch(err){
+      hideUploadProgress();
+      toast('Erè fichye videyo');
+      return;
+    }
+  }
+  const rp={id:Date.now(),user:D.me.handle,src:finalVideoUrl,thumb:thumbData,desc,likes:0,views:0};
+  VIDS.unshift(rp);
+  if(window.JBHAS_SB?.isConfigured()){
+    await window.JBHAS_SB.createPost({
+      id:rp.id,
+      user_handle:rp.user,
+      text:desc.slice(0,80),
+      description:rp.desc,
+      video_url:finalVideoUrl,
+      thumb_url:thumbData||'',
+      gradient:GR[1],
+      likes:0,
+      views:0
+    });
+  }
+  hideUploadProgress();
+  TAB='pou';renderAll();$('#feed').scrollTo({top:0});
+  toast('Videyo pibliye a 100% ✅');
 }
 /* ============ ADMIN (tape logo a 5 fwa) ============ */
 let tp=0,lastTap=0;
@@ -1564,18 +1862,23 @@ async function oAct(id,ok){
   }
   if(!o && D.orders.length)o=D.orders[0];
   if(!o)return toast('Pa jwenn kòmand sa a');
-  toast(ok?'Ap valide kòmand lan epi voye JB yo…':'Ap rejte kòmand lan…');
+  toast(ok?'Ap valide kòmand lan epi voye JB yo sou Supabase…':'Ap rejte kòmand lan…');
   o.s=ok?'ok':'no';
   const addJb=Number(o.jb||0);
+  const targetHandle=String(o.by||'').trim();
+  const isMeTarget=targetHandle.toLowerCase()===String(D.me.handle||'').trim().toLowerCase();
   if(ok){
-    if(o.by===D.me.handle){
+    if(isMeTarget){
       D.wallet=(D.wallet||0)+addJb;
     }
-    const existing=(D.profiles||[]).find(p=>p.handle===o.by);
+    const existing=(D.profiles||[]).find(p=>String(p.handle||'').trim().toLowerCase()===targetHandle.toLowerCase());
     const currentRemoteWallet=existing?Number(existing.wallet||0):0;
-    const newTargetWallet=o.by===D.me.handle?D.wallet:(currentRemoteWallet+addJb);
-    if(existing)existing.wallet=newTargetWallet;
-    else (D.profiles=D.profiles||[]).push({handle:o.by,name:o.by,wallet:newTargetWallet});
+    const newTargetWallet=isMeTarget?D.wallet:(currentRemoteWallet+addJb);
+    if(existing){
+      existing.wallet=newTargetWallet;
+    }else{
+      (D.profiles=D.profiles||[]).push({handle:targetHandle,name:targetHandle,wallet:newTargetWallet,earn:Number(D.earn[targetHandle]||0)});
+    }
   }
   save();
   if(window.JBHAS_SB?.isConfigured()){
@@ -1595,20 +1898,27 @@ async function oAct(id,ok){
       return;
     }
     if(ok){
-      const existing=(D.profiles||[]).find(p=>p.handle===o.by);
-      const targetWallet=existing?Number(existing.wallet||0):addJb;
-      await window.JBHAS_SB.upsertProfile({
-        handle:o.by,
-        name:(existing&&existing.name)||o.by,
+      const existing=(D.profiles||[]).find(p=>String(p.handle||'').trim().toLowerCase()===targetHandle.toLowerCase());
+      const canonicalHandle=(existing&&existing.handle)||targetHandle;
+      const targetWallet=isMeTarget?Number(D.wallet||0):(existing?Number(existing.wallet||0):addJb);
+      const upProf=await window.JBHAS_SB.upsertProfile({
+        handle:canonicalHandle,
+        name:(existing&&existing.name)||canonicalHandle,
         email:(existing&&existing.email)||'',
+        bio:(existing&&existing.bio)||'',
+        avatar:(existing&&existing.avatar)||'',
         wallet:targetWallet,
-        pro:!!D.pro[o.by],
-        monetize:!!D.monetize[o.by]
+        earn:Number(D.earn[canonicalHandle]||existing?.earn||0),
+        pro:!!D.pro[canonicalHandle],
+        monetize:!!D.monetize[canonicalHandle]
       });
+      if(!upProf.ok){
+        toast('Avètisman Supabase profiles: '+(upProf.errorMsg||'verifye kolòn wallet'));
+      }
     }
   }
   renderAll();
-  toast(ok?`✅ Kòmand apwouve! ${num(addJb)} JB voye bay ${o.by}`:'❌ Kòmand rejte');
+  toast(ok?`✅ Kòmand apwouve! ${num(addJb)} JB sove sou Supabase pou ${targetHandle}`:'❌ Kòmand rejte');
   admin();
 }
 async function wAct(id){
@@ -1630,7 +1940,7 @@ async function stopAd(id){
 }
 async function syncMyWallet(){
   if(!D.me.loggedIn||!window.JBHAS_SB?.isConfigured())return;
-  await window.JBHAS_SB.upsertProfile({handle:D.me.handle,name:D.me.name||D.me.handle,email:D.me.email||'',wallet:D.wallet||0,pro:!!D.pro[D.me.handle],monetize:!!D.monetize[D.me.handle]});
+  await syncAnyUserProfile(D.me.handle);
 }
 function testJB(){const n=parseInt(prompt('Konbyen JB?','1000'));if(n>0){D.wallet+=n;save();syncMyWallet();renderAll();toast('JB ajoute')}}
 function testFans(){D.myFans=(D.myFans||0)+2000;save();renderAll();toast('+2,000 abone ajoute sou kont ou');admin()}
@@ -1695,15 +2005,21 @@ async function syncFromSupabase(manual=false){
       name:r.name||r.handle,
       email:r.email||'',
       bio:r.bio||'',
+      avatar:r.avatar||'',
       wallet:Number(r.wallet||0),
+      earn:Number(r.earn||0),
       pro:!!r.pro,
       monetize:!!r.monetize
     }));
     D.profiles.forEach(r=>{
       if(r.pro)D.pro[r.handle]=true;
       if(r.monetize)D.monetize[r.handle]=true;
-      if(D.me.loggedIn && r.handle===D.me.handle && typeof r.wallet==='number'){
-        D.wallet=r.wallet;
+      if(typeof r.earn==='number' && r.earn>0)D.earn[r.handle]=r.earn;
+      if(D.me.loggedIn && String(r.handle).toLowerCase()===String(D.me.handle).toLowerCase()){
+        if(typeof r.wallet==='number')D.wallet=r.wallet;
+        if(typeof r.earn==='number')D.earn[D.me.handle]=r.earn;
+        if(r.bio && !D.set.bio)D.set.bio=r.bio;
+        if(r.avatar && !D.me.avatar)D.me.avatar=r.avatar;
       }
     });
   }
@@ -1715,6 +2031,7 @@ async function syncFromSupabase(manual=false){
       text:r.text||r.description||'',
       desc:r.description||r.text||'',
       src:r.video_url||r.src||'',
+      thumb:r.thumb_url||'',
       g:r.gradient||GR[0],
       likes:Number(r.likes||0),
       views:Number(r.views||0)
