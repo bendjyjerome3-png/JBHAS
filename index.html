@@ -298,7 +298,14 @@ window.JBHAS_SB = (() => {
     async listStatuses() { return await req("statuses", "GET", "?order=id.desc&limit=100"); },
     /* 7. messages */
     async createMessage(msgObj) { return await req("messages", "POST", "", msgObj); },
-    async listMessages() { return await req("messages", "GET", "?order=ts.asc&limit=300"); }
+    async listMessages() {
+      let r = await req("messages", "GET", "?order=ts.asc&limit=300");
+      if (!r.ok && String(r.errorMsg || "").includes("column messages.ts does not exist")) {
+        state.lastError = "";
+        r = await req("messages", "GET", "?limit=300");
+      }
+      return r;
+    }
   };
 })();
 </script>
@@ -1334,7 +1341,7 @@ function setS(){
   <div class="sec">Èd ak lalwa</div>
   <button class="r" onclick="infoS('t')"><div>Kondisyon itilizasyon</div><span>›</span></button>
   <button class="r" onclick="infoS('p')"><div>Konfidansyalite</div><span>›</span></button>
-  <p class="muted" style="text-align:center;margin:14px 0">JBHAS · vèsyon 1.8</p>`);
+  <p class="muted" style="text-align:center;margin:14px 0">JBHAS · vèsyon 1.9</p>`);
 }
 function editBio(){const b=prompt('Bio ou (maksimòm 120 karaktè)',D.set.bio||'');if(b===null)return;D.set.bio=b.trim().slice(0,120);save();setS()}
 function blk(u){const i=D.set.blocked.indexOf(u);if(i>=0)D.set.blocked.splice(i,1);else{D.set.blocked.push(u);D.follow[u]=false}save();renderAll();profile(u);toast(i>=0?'Debloke':'Moun nan bloke')}
@@ -1470,6 +1477,12 @@ function filterAdminUsers(val){
   const box=document.getElementById('admUsersList');
   if(box)box.innerHTML=buildAdminUsersHtml();
 }
+function focusAdminSearch(){
+  const inp=document.getElementById('admUserSearch');
+  if(!inp)return;
+  inp.focus();
+  if(inp.click)inp.click();
+}
 function getMergedAdminUsers(){
   const profMap=new Map();
   (D.profiles||[]).forEach(p=>{if(p&&p.handle)profMap.set(p.handle,Object.assign({},p));});
@@ -1538,7 +1551,7 @@ function admin(){
     <div class="row"><button class="btn alt" onclick="resetAllUserJB()">🔄 Remize tout JB a 0</button><button class="btn alt" onclick="resetEarningsTotal()">🔄 Remize rekonpans a 0</button></div>
     <h3 style="margin:14px 0 0">Kòmand JB</h3>${od}
     <h3 style="margin:14px 0 0">Kont itilizatè yo (${allUsers.length})</h3>
-    <input id="admUserSearch" value="${esc(ADM_Q)}" placeholder="🔍 Chèche pa non, @itilizatè oswa imèl pou remize..." oninput="filterAdminUsers(this.value)">
+    <input id="admUserSearch" type="search" autocomplete="off" enterkeyhint="search" value="${esc(ADM_Q)}" placeholder="🔍 Chèche pa non, @itilizatè oswa imèl pou remize..." onclick="event.stopPropagation();this.focus()" ontouchstart="event.stopPropagation()" oninput="filterAdminUsers(this.value)">
     <div id="admUsersList">${usersHtml}</div>
     <h3 style="margin:14px 0 0">Piblisite (Ads)</h3>${adList}
     <h3 style="margin:14px 0 0">Retrè</h3>${w}
