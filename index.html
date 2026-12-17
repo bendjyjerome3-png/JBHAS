@@ -589,7 +589,21 @@ function draw(p){
   }
   $('#feed').append(el);io.observe(el);
 }
-function like(id,b){const p=find(id);D.liked[id]=!D.liked[id];save();b.classList.toggle('on',!!D.liked[id]);b.querySelector('span').textContent=fmt(p.likes+(D.liked[id]?1:0))}
+function like(id,b){
+  const p=find(id);
+  const nowLiked=!D.liked[id];
+  D.liked[id]=nowLiked;
+  const newCount=Math.max(0,(p?.likes||0)+(nowLiked?1:-1));
+  if(p&&String(p.id).length>3&&!String(p.id).startsWith('ad_')){
+    p.likes=newCount;
+    if(window.JBHAS_SB?.isConfigured()){
+      window.JBHAS_SB.updatePost(p.id,{likes:newCount});
+    }
+  }
+  save();
+  b.classList.toggle('on',nowLiked);
+  b.querySelector('span').textContent=fmt(newCount);
+}
 function fol(u){if(u===D.me.handle)return;D.follow[u]=!D.follow[u];if(D.follow[u])pushN(`Ou kounye a swiv ${u}`);save();renderAll()}
 function pfol(u){fol(u);profile(u)}
 function sv(id){D.saved[id]=!D.saved[id];save();renderAll();toast(D.saved[id]?'Videyo sove':'Retire nan sove')}
@@ -891,7 +905,7 @@ function authSheet(tab='login'){
     ${savedList}
   `);
 }
-function registerUser(){
+async function registerUser(){
   const name=$('#rgName').value.trim();
   const rawU=$('#rgUser').value.trim();
   const email=$('#rgEmail').value.trim();
@@ -903,6 +917,16 @@ function registerUser(){
   if(D.accounts.some(a=>a.handle.toLowerCase()===handle.toLowerCase())){
     return toast('Non itilizatè sa a egziste deja. Konekte sou li.');
   }
+  if(window.JBHAS_SB?.isConfigured()){
+    toast('Ap verifye kont lan sou Supabase…');
+    const prRes=await window.JBHAS_SB.listProfiles();
+    if(prRes.ok&&Array.isArray(prRes.data)){
+      const existsRemote=prRes.data.some(p=>String(p.handle||'').toLowerCase()===handle.toLowerCase());
+      if(existsRemote){
+        return toast('Non itilizatè sa a deja egziste sou Supabase. Konekte sou li!');
+      }
+    }
+  }
   const acc={handle,name,email,pass,avatar:D.me.avatar||'',wallet:0};
   D.accounts.push(acc);
   D.me={handle,name,email,avatar:acc.avatar,loggedIn:true};
@@ -910,24 +934,52 @@ function registerUser(){
   pushN(`Byenveni ${name} (${handle})! Kont ou kreye avèk siksè 🎉`);
   save();
   if(window.JBHAS_SB?.isConfigured()){
-    window.JBHAS_SB.upsertProfile({handle,name,email,bio:D.set.bio||'',wallet:D.wallet||0,pro:!!D.pro[handle],monetize:!!D.monetize[handle],created_at:Date.now()});
+    await window.JBHAS_SB.upsertProfile({
+      handle,name,email,bio:D.set.bio||'',avatar:acc.avatar||'',
+      wallet:0,earn:0,pro:!!D.pro[handle],monetize:!!D.monetize[handle],created_at:Date.now()
+    });
   }
   renderAll();
-  toast('Kont kreye epi ou konekte! ✅');
+  toast('Kont kreye epi sove sou Supabase! ✅');
   profile(D.me.handle);
 }
-function loginUser(){
+async function loginUser(){
   const q=$('#lgUser').value.trim().toLowerCase();
   const pass=$('#lgPass').value;
   if(!q||!pass)return toast('Antre non itilizatè/imèl ak modpas la');
-  const acc=D.accounts.find(a=>a.handle.toLowerCase()===q || a.handle.toLowerCase()==='@'+q.replace(/^@/,'') || (a.email&&a.email.toLowerCase()===q));
-  if(!acc)return toast('Nou pa jwenn kont sa a. Kreye yon kont dabò.');
-  if(acc.pass!==pass)return toast('Modpas la pa kòrèk');
-  D.me={handle:acc.handle,name:acc.name,email:acc.email,avatar:acc.avatar||'',loggedIn:true};
-  save();
-  renderAll();
-  toast(`Byenveni ankò ${acc.handle}! 👋`);
-  profile(D.me.handle);
+  let acc=D.accounts.find(a=>a.handle.toLowerCase()===q || a.handle.toLowerCase()==='@'+q.replace(/^@/,'') || (a.email&&a.email.toLowerCase()===q));
+  if(acc){
+    if(acc.pass!==pass)return toast('Modpas la pa kòrèk');
+    D.me={handle:acc.handle,name:acc.name,email:acc.email,avatar:acc.avatar||'',loggedIn:true};
+    save();
+    await syncFromSupabase(false);
+    renderAll();
+    toast(`Byenveni ankò ${acc.handle}! 👋`);
+    profile(D.me.handle);
+    return;
+  }
+  /* Si kont lan pa sou telefòn sa a, chèche l sou Supabase! */
+  if(window.JBHAS_SB?.isConfigured()){
+    toast('Ap chèche kont ou sou Supabase…');
+    const prRes=await window.JBHAS_SB.listProfiles();
+    if(prRes.ok&&Array.isArray(prRes.data)){
+      const rProf=prRes.data.find(p=>String(p.handle||'').toLowerCase()===q || String(p.handle||'').toLowerCase()==='@'+q.replace(/^@/,'') || (p.email&&String(p.email).toLowerCase()===q));
+      if(rProf){
+        D.accounts.push({handle:rProf.handle,name:rProf.name||rProf.handle,email:rProf.email||'',pass,avatar:rProf.avatar||'',wallet:Number(rProf.wallet||0)});
+        D.me={handle:rProf.handle,name:rProf.name||rProf.handle,email:rProf.email||'',avatar:rProf.avatar||'',loggedIn:true};
+        D.wallet=Number(rProf.wallet||0);
+        if(rProf.earn)D.earn[rProf.handle]=Number(rProf.earn||0);
+        if(rProf.pro)D.pro[rProf.handle]=true;
+        if(rProf.monetize)D.monetize[rProf.handle]=true;
+        save();
+        renderAll();
+        toast(`Konekte sou ${rProf.handle} depi Supabase! ✅`);
+        profile(D.me.handle);
+        return;
+      }
+    }
+  }
+  toast('Nou pa jwenn kont sa a. Kreye yon kont dabò.');
 }
 function quickLogin(i){
   const acc=D.accounts[i];
@@ -1034,13 +1086,31 @@ function clearAdMedia(){
   const lb=$('#adMediaLbl');
   if(lb)lb.textContent='📷 Ajoute foto oswa videyo pou piblisite a';
 }
-$('#adfile').onchange=e=>{
+$('#adfile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   if(f.type.startsWith('video/')){
-    AD_MEDIA={type:'video',url:URL.createObjectURL(f),name:f.name};
+    let finalUrl=URL.createObjectURL(f);
+    if(window.JBHAS_SB?.isConfigured()){
+      showUploadProgress(1,'Ap mete videyo piblisite a…','Ap telechaje sou Supabase Storage');
+      const up=await window.JBHAS_SB.uploadMedia(f,'ads',p=>showUploadProgress(p,'Ap mete videyo piblisite a…',`Pwogresyon: ${p}%`));
+      hideUploadProgress();
+      if(up.ok&&up.publicUrl)finalUrl=up.publicUrl;
+    }
+    AD_MEDIA={type:'video',url:finalUrl,name:f.name};
     renderAdPreview();
     toast('Videyo piblisite chaje ✅');
     return;
+  }
+  if(window.JBHAS_SB?.isConfigured()){
+    showUploadProgress(1,'Ap mete foto piblisite a…','Ap telechaje sou Supabase Storage');
+    const up=await window.JBHAS_SB.uploadMedia(f,'ads',p=>showUploadProgress(p,'Ap mete foto piblisite a…',`Pwogresyon: ${p}%`));
+    hideUploadProgress();
+    if(up.ok&&up.publicUrl){
+      AD_MEDIA={type:'image',url:up.publicUrl,name:f.name};
+      renderAdPreview();
+      toast('Foto piblisite sove sou Supabase ✅');
+      return;
+    }
   }
   const r=new FileReader();
   r.onload=()=>{
@@ -1161,7 +1231,21 @@ function submitAd(){
 /* ============ KÒMANTÈ (avèk foto pwofil ki klike) ============ */
 function comm(id){cur=id;sheet('Kòmantè',`<div id="cl"></div><div class="row stk"><input id="ci" placeholder="Ajoute yon kòmantè…" maxlength="200" style="margin:0"><button class="btn" style="width:auto;margin:0;padding:0 16px" onclick="addC()">Voye</button></div>`);drawC()}
 function drawC(){const l=coms(cur);$('#cl').innerHTML=l.length?l.map(c=>`<div class="cm"><button aria-label="Pwofil ${esc(c.u)}" onclick="profile('${c.u}')">${avat(c.u,38)}</button><div class="c"><b onclick="profile('${c.u}')">${esc(c.u)}${c.ts?' · '+ago(c.ts):''}</b><p>${esc(c.t)}</p></div></div>`).join(''):'<p class="muted" style="text-align:center;margin:30px 0">Poko gen kòmantè. Ekri premye a.</p>'}
-function addC(){const i=$('#ci'),t=i.value.trim();if(!t)return;(D.com[cur]=D.com[cur]||[]).push({u:D.me.handle,t,ts:Date.now()});save();i.value='';drawC();renderAll()}
+function addC(){
+  const i=$('#ci'),t=i.value.trim();if(!t)return;
+  const cObj={u:D.me.handle,t,ts:Date.now()};
+  (D.com[cur]=D.com[cur]||[]).push(cObj);
+  save();
+  if(window.JBHAS_SB?.isConfigured()){
+    window.JBHAS_SB.createMessage({
+      thread_key:'c:'+String(cur),
+      sender_handle:cObj.u,
+      body:cObj.t,
+      ts:cObj.ts
+    });
+  }
+  i.value='';drawC();renderAll();
+}
 /* ============ KADO + ANIMASYON (LÈ MOUN VOYE KADO SOU 4 FO KONT YO, TOUT VINI POU MWEN OTOMATIK) ============ */
 function gift(id){
   cur=id;
@@ -2052,11 +2136,18 @@ async function syncFromSupabase(manual=false){
   }
   if(msRes.ok && Array.isArray(msRes.data)){
     const byTh={};
+    const byCom={};
     msRes.data.forEach(r=>{
       const k=r.thread_key;if(!k)return;
-      (byTh[k]=byTh[k]||[]).push({f:r.sender_handle,t:r.body,ts:Number(r.ts||Date.now())});
+      if(String(k).startsWith('c:')){
+        const pid=String(k).slice(2);
+        (byCom[pid]=byCom[pid]||[]).push({u:r.sender_handle,t:r.body,ts:Number(r.ts||Date.now())});
+      }else{
+        (byTh[k]=byTh[k]||[]).push({f:r.sender_handle,t:r.body,ts:Number(r.ts||Date.now())});
+      }
     });
     Object.keys(byTh).forEach(k=>{D.msgs[k]=byTh[k]});
+    Object.keys(byCom).forEach(pid=>{D.com[pid]=byCom[pid]});
   }
   save();
   renderAll();
