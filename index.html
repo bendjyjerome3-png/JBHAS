@@ -160,6 +160,13 @@ input,select,textarea{width:100%;background:#0004;border:1px solid #fff3;border-
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01s!important}}
 @media(min-width:481px){.app{border-left:1px solid #fff2;border-right:1px solid #fff2}}
 </style>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="theme-color" content="#0e0a1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JBHAS">
 </head>
 <body>
 <div class="app" id="app">
@@ -1662,7 +1669,7 @@ function setS(){
   const sel=(k,o)=>`<select onchange="sv2('${k}',this.value)">${o.map(([v,l])=>`<option value="${v}" ${D.set[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
   const who=[['all','Tout moun'],['follow','Moun mwen swiv yo'],['none','Pesonn']];
   sheet('⚙️ Paramèt',`
-  <div class="sec">Kont & Koneksyon</div>
+  <div class="sec">Aplikasyon Mobil (APK / PWA)</div><button class="r" onclick="installJbhasApp()"><div>📲 Enstale JBHAS / Kreye APK<div class="muted">Enstale sou ekran telefòn ou oswa jwenn pake TWA</div></div><span>›</span></button><div class="sec">Kont & Koneksyon</div>
   ${D.me.loggedIn
     ?`<button class="r" onclick="authSheet('login')"><div>👤 Kont aktif: ${esc(D.me.handle)}<div class="muted">Chanje kont oswa jere sesyon an</div></div><span>›</span></button>
       <button class="r" onclick="logoutUser()"><div style="color:var(--accent)">🚪 Dekonekte (Log out)<div class="muted">Soti sou kont sa a</div></div><span>›</span></button>`
@@ -2174,6 +2181,44 @@ async function syncFromSupabase(manual=false){
 renderAll();
 syncFromSupabase();
 setInterval(()=>syncFromSupabase(false),25000);
+</script>
+
+<script>
+/* ============ JBHAS APK / PWA INSTALL & SERVICE WORKER ============ */
+let JBHAS_DEFERRED_INSTALL = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  JBHAS_DEFERRED_INSTALL = e;
+  toast('📲 Ou ka enstale JBHAS sou telefòn ou kounye a!');
+});
+
+window.installJbhasApp = async function() {
+  if (JBHAS_DEFERRED_INSTALL) {
+    JBHAS_DEFERRED_INSTALL.prompt();
+    const choice = await JBHAS_DEFERRED_INSTALL.userChoice;
+    JBHAS_DEFERRED_INSTALL = null;
+    if (choice && choice.outcome === 'accepted') {
+      toast('JBHAS enstale sou aparèy ou! ✅');
+    }
+    return;
+  }
+  const url = location.href;
+  sheet('📲 Enstale JBHAS (APK / PWA)', `
+    <div class="card">
+      <b>Kijan pou w fè APK / Enstale JBHAS sou Android:</b><br><br>
+      1️⃣ Sou <b>Google Chrome</b>, peze <b>⋮ (3 pwen anwo adwat)</b> epi chwazi <b>“Enstale aplikasyon an”</b> oswa <b>“Ajoute sou ekran akèy”</b>.<br><br>
+      2️⃣ Pou jwenn yon fichye <b>.apk</b> konplè (pa egzanp pou mete sou yon magazen oswa pataje dirèkteman), kopye lyen sit ou a anba a epi mete l nan <b>PWABuilder.com</b> (chwazi <b>Android → Package / TWA</b>).
+    </div>
+    <div class="card"><b>Lyen sit JBHAS la:</b><br><span class="muted">${esc(url)}</span></div>
+    <button class="btn ads-btn" onclick="navigator.clipboard?.writeText('${esc(url)}').then(()=>toast('Lyen kopye! ✅'))">📋 Kopye lyen pou PWABuilder</button>
+  `);
+};
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 </script>
 </body>
 </html>
