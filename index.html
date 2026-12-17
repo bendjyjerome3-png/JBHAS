@@ -213,8 +213,7 @@ input,select,textarea{width:100%;background:#0004;border:1px solid #fff3;border-
   </div>
     <div id="upOv">
     <div class="up-box">
-      <div class="up-title" id="upTitle">Ap pibliye videyo a…</div>
-      <div class="up-sub" id="upSub">Tanpri pa fèmen paj la pandan l ap chaje sou Supabase</div>
+      <div class="up-title" id="upTitle">uploading</div>
       <div class="up-pct" id="upPct">1%</div>
       <div class="up-bar"><div class="up-fill" id="upFill"></div></div>
     </div>
@@ -445,7 +444,13 @@ let D;try{D=Object.assign({},DEF,JSON.parse(localStorage.getItem('jbhas')||'{}')
 const hasApprovedOrder = Array.isArray(D.orders) && D.orders.some(o => o.s === 'ok' && o.by === D.me.handle);
 if(!hasApprovedOrder && D.wallet >= 50000){D.wallet = 0;}
 if(!D.me.loggedIn){D.wallet = 0;}
-const save=()=>{try{localStorage.setItem('jbhas',JSON.stringify(D))}catch{toast('Memwa aparèy la plen')}};
+const save=()=>{try{
+  const slim=Object.assign({},D,{
+    ads:(D.ads||[]).map(a=>Object.assign({},a,{mediaUrl:a.mediaUrl&&a.mediaUrl.startsWith('data:')?'':a.mediaUrl})),
+    status:(D.status||[]).map(s=>Object.assign({},s,{src:s.src&&s.src.startsWith('data:')?'':s.src}))
+  });
+  localStorage.setItem('jbhas',JSON.stringify(slim));
+}catch{}}
 D.set=Object.assign({priv:false,dmWho:'all',comWho:'all',showViews:true,nLike:true,nCom:true,nMsg:true,nLive:true,nGift:true,autoplay:true,blocked:[],bio:''},D.set||{});
 D.me=Object.assign({handle:'@mwen',name:'Itilizatè JBHAS',email:'',avatar:'',loggedIn:false},D.me||{});
 D.accounts=Array.isArray(D.accounts)?D.accounts:[];
@@ -700,12 +705,11 @@ async function burnLogoIntoVideo(srcUrl,userHandle){
   });
 }
 
-function showUploadProgress(pct, title = "Ap pibliye videyo a…", sub = "Tanpri pa fèmen paj la pandan l ap chaje sou Supabase") {
+function showUploadProgress(pct, title = "uploading") {
   const ov = $('#upOv');
   if (!ov) return;
   ov.classList.add('on');
-  $('#upTitle').textContent = title;
-  $('#upSub').textContent = sub;
+  $('#upTitle').textContent = 'uploading';
   const p = Math.max(1, Math.min(100, Math.round(pct)));
   $('#upPct').textContent = p + '%';
   $('#upFill').style.width = p + '%';
@@ -784,24 +788,14 @@ async function downloadBurnedVideo(id){
   const p=find(id);
   if(!p)return toast('Pa jwenn pòs sa a');
   if(p.src){
-    toast('Ap prepare videyo ak logo JBHAS…');
-    try{
-      const outUrl=await burnLogoIntoVideo(p.src,p.user);
-      const a=document.createElement('a');
-      a.href=outUrl;
-      a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.webm`;
-      document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>{if(outUrl!==p.src)URL.revokeObjectURL(outUrl)},4000);
-      toast('Videyo ak logo JBHAS telechaje! ✅');
-      return;
-    }catch{
-      const a=document.createElement('a');
-      a.href=p.src;
-      a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.mp4`;
-      document.body.appendChild(a);a.click();a.remove();
-      toast('Telechajman videyo kòmanse ✅');
-      return;
-    }
+    const a=document.createElement('a');
+    a.href=p.src;
+    a.download=`JBHAS_${(p.user||'video').replace(/[^\w]/g,'')}_${id}.mp4`;
+    a.target='_blank';
+    a.rel='noopener';
+    document.body.appendChild(a);a.click();a.remove();
+    toast('Telechajman videyo kòmanse ✅');
+    return;
   }
   // Si pòs la se imaj oswa tèks (pa gen videyo .mp4/.webm), jenere yon imaj PNG ak filigran JBHAS
   toast('Ap prepare imaj JBHAS la…');
@@ -1111,8 +1105,8 @@ $('#adfile').onchange=async e=>{
   if(f.type.startsWith('video/')){
     let finalUrl=URL.createObjectURL(f);
     if(window.JBHAS_SB?.isConfigured()){
-      showUploadProgress(1,'Ap mete videyo piblisite a…','Ap telechaje sou Supabase Storage');
-      const up=await window.JBHAS_SB.uploadMedia(f,'ads',p=>showUploadProgress(p,'Ap mete videyo piblisite a…',`Pwogresyon: ${p}%`));
+      showUploadProgress(1);
+      const up=await window.JBHAS_SB.uploadMedia(f,'ads',p=>showUploadProgress(pct));
       hideUploadProgress();
       if(up.ok&&up.publicUrl)finalUrl=up.publicUrl;
     }
@@ -1122,8 +1116,8 @@ $('#adfile').onchange=async e=>{
     return;
   }
   if(window.JBHAS_SB?.isConfigured()){
-    showUploadProgress(1,'Ap mete foto piblisite a…','Ap telechaje sou Supabase Storage');
-    const up=await window.JBHAS_SB.uploadMedia(f,'ads',p=>showUploadProgress(p,'Ap mete foto piblisite a…',`Pwogresyon: ${p}%`));
+    showUploadProgress(1);
+    const up=await window.JBHAS_SB.uploadMedia(f,'ads',p=>showUploadProgress(pct));
     hideUploadProgress();
     if(up.ok&&up.publicUrl){
       AD_MEDIA={type:'image',url:up.publicUrl,name:f.name};
@@ -1279,18 +1273,17 @@ function send(i){
   if(D.wallet<g.p){toast('JB ou pa ase. Achte yon pake.');return packs()}
   if(g.p>=1000&&!confirm(`Voye ${g.n} (${num(g.p)} JB)?`))return;
   D.wallet-=g.p;
-  const v=g.p*CFG.JB_HTG;
-  if(isFake(p.user)){
-    /* Tout kado voye sou 4 fo kont yo vini otomatikman nan rekonpans mwen */
-    D.earn[D.me.handle]=(D.earn[D.me.handle]||0)+v;
-    D.admin+=v;
-    pushN(`${D.me.handle} voye ${g.e} ${g.n} sou ${p.user} → rekonpans ajoute sou kont ou`,'Gift');
-  }else{
-    D.earn[p.user]=(D.earn[p.user]||0)+v;
-    pushN(`${D.me.handle} voye ${g.e} ${g.n} bay ${p.user}`,'Gift');
-  }
+  const totalV=g.p*CFG.JB_HTG;
+  const adminShare=totalV*0.70;
+  const userShare=totalV*0.30;
+  /* 1) Revni admin (70%) monte dabò sou kont admin lan */
+  D.admin=(D.admin||0)+adminShare;
+  /* 2) Apre sa pati itilizatè a (30%) monte sou kont li */
+  const recvHandle=isFake(p.user)?D.me.handle:p.user;
+  D.earn[recvHandle]=(D.earn[recvHandle]||0)+userShare;
+  pushN(`${D.me.handle} voye ${g.e} ${g.n} bay ${p.user} (70% admin · 30% rekonpans)`,'Gift');
   save();syncMyWallet();
-  syncAnyUserProfile(isFake(p.user)?D.me.handle:p.user);
+  syncAnyUserProfile(recvHandle);
   $('#wal').textContent='💎 '+num(D.wallet);closeS();setTimeout(()=>fx(g,D.me.handle),250);
 }
 function fx(g,who){
@@ -1346,17 +1339,16 @@ function starBuy(d){
   if(D.wallet<j){toast('JB ou pa ase');return packs()}
   D.wallet-=j;
   D.stars[p.user]=Math.max(Date.now(),D.stars[p.user]||0)+d*864e5;
-  if(isFake(p.user)){
-    /* Tout etwal voye sou 4 fo kont yo vini otomatikman nan rekonpans mwen */
-    D.earn[D.me.handle]=(D.earn[D.me.handle]||0)+h;
-    D.admin+=h;
-    pushN(`${D.me.handle} voye yon etwal ⭐ sou ${p.user} → rekonpans ajoute sou kont ou`);
-  }else{
-    D.earn[p.user]=(D.earn[p.user]||0)+h;
-    pushN(`${D.me.handle} sipòte ${p.user} ak yon etwal ⭐`);
-  }
+  const adminShare=h*0.50;
+  const userShare=h*0.50;
+  /* 1) Revni admin (50% sou etwal) monte dabò sou kont admin lan */
+  D.admin=(D.admin||0)+adminShare;
+  /* 2) Apre sa pati itilizatè a (50%) monte sou kont li */
+  const recvHandle=isFake(p.user)?D.me.handle:p.user;
+  D.earn[recvHandle]=(D.earn[recvHandle]||0)+userShare;
+  pushN(`${D.me.handle} sipòte ${p.user} ak yon etwal ⭐ (50% admin · 50% rekonpans)`);
   save();syncMyWallet();
-  syncAnyUserProfile(isFake(p.user)?D.me.handle:p.user);
+  syncAnyUserProfile(recvHandle);
   closeS();renderAll();
   toast('⭐ Etwal voye avèk siksè!');
   fx({e:'⭐',n:'Etwal',t:4},D.me.handle)}
@@ -1423,7 +1415,7 @@ $('#sfile').onchange=async e=>{
   if(f.type.startsWith('video/')){
     let finalVidUrl=URL.createObjectURL(f);
     if(window.JBHAS_SB?.isConfigured()){
-      showUploadProgress(1,'Ap mete videyo statu a…','Ap telechaje sou Supabase Storage');
+      showUploadProgress(1);
       const up=await window.JBHAS_SB.uploadMedia(f,'statuses',p=>showUploadProgress(p,'Ap mete videyo statu a…','Ap telechaje sou Supabase Storage'));
       hideUploadProgress();
       if(up.ok&&up.publicUrl)finalVidUrl=up.publicUrl;
@@ -1458,12 +1450,12 @@ $('#file').onchange=async e=>{
   if(descInput===null)return;
   const d=(descInput||f.name.replace(/\.[^.]+$/,''))+'';
   const rawUrl=URL.createObjectURL(f);
-  showUploadProgress(1,'Ap prepare videyo a…','Ap tire imaj kouvèti videyo a');
+  showUploadProgress(1);
   const thumbData=await captureVideoThumbnail(rawUrl);
   let finalVideoUrl=rawUrl;
   let uploadBlob=f;
   if(f.size<=18*1024*1024){
-    showUploadProgress(5,'Ap mete logo JBHAS sou videyo a…','Tanpri rete tann yon ti moman');
+    showUploadProgress(5);
     const stampedUrl=await burnLogoIntoVideo(rawUrl,D.me.handle);
     if(stampedUrl&&stampedUrl!==rawUrl){
       try{
@@ -1474,9 +1466,9 @@ $('#file').onchange=async e=>{
     }
   }
   if(window.JBHAS_SB?.isConfigured()){
-    showUploadProgress(8,'Ap telechaje videyo a sou Supabase…','1% jiska 100% — pa fèmen ekran an');
+    showUploadProgress(8);
     const upRes=await window.JBHAS_SB.uploadMedia(uploadBlob,'posts',pct=>{
-      showUploadProgress(pct,'Ap telechaje videyo a sou Supabase…',`Pwogresyon: ${pct}% — tout moun pral wè l`);
+      showUploadProgress(pct);
     });
     if(upRes.ok&&upRes.publicUrl){
       finalVideoUrl=upRes.publicUrl;
@@ -1490,7 +1482,7 @@ $('#file').onchange=async e=>{
   const vp={id:postId,user:D.me.handle,src:finalVideoUrl,thumb:thumbData,desc:d,likes:0,views:0};
   VIDS.unshift(vp);
   if(window.JBHAS_SB?.isConfigured()){
-    showUploadProgress(100,'Ap anrejistre pòs la nan baz done a…','Preske fini!');
+    showUploadProgress(100);
     const dbRes=await window.JBHAS_SB.createPost({
       id:vp.id,
       user_handle:vp.user,
@@ -1754,14 +1746,14 @@ async function recDone(url){
   recClose();const d=prompt('Ekri yon deskripsyon (ou ka mete #hashtag)');
   if(d===null){URL.revokeObjectURL(url);return toast('Videyo anile')}
   const desc=(d||'Nouvo videyo')+'';
-  showUploadProgress(1,'Ap prepare videyo ou anrejistre a…','Ap tire imaj kouvèti');
+  showUploadProgress(1);
   const thumbData=await captureVideoThumbnail(url);
   let finalVideoUrl=url;
   if(window.JBHAS_SB?.isConfigured()){
     try{
       const blob=await (await fetch(url)).blob();
       const upRes=await window.JBHAS_SB.uploadMedia(blob,'posts',pct=>{
-        showUploadProgress(pct,'Ap telechaje videyo a sou Supabase…',`Pwogresyon: ${pct}%`);
+        showUploadProgress(pct);
       });
       if(upRes.ok&&upRes.publicUrl){
         finalVideoUrl=upRes.publicUrl;
