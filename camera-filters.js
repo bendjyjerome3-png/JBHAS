@@ -1,6 +1,6 @@
 const preview = document.getElementById("preview");
 const canvas = document.getElementById("renderCanvas");
-const ctx = canvas.getContext("2d");
+const ctx = renderCanvas ? renderCanvas.getContext("2d") : null;
 const filtersBar = document.getElementById("filtersBar");
 const switchBtn = document.getElementById("switchBtn");
 const recordBtn = document.getElementById("recordBtn");
