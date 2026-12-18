@@ -1,6 +1,7 @@
 const preview = document.getElementById("preview");
 const canvas = document.getElementById("renderCanvas");
-const ctx = renderCanvas ? renderCanvas.getContext("2d") : null;
+const canvas = document.getElementById("renderCanvas"); // oswa id ki te nan liy 2 a
+const ctx = canvas ? canvas.getContext("2d") : null;
 const filtersBar = document.getElementById("filtersBar");
 const switchBtn = document.getElementById("switchBtn");
 const recordBtn = document.getElementById("recordBtn");
