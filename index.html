@@ -387,6 +387,19 @@ window.JBHAS_SB = (() => {
     async listPosts() { return await req("posts", "GET", "?order=id.desc&limit=150"); },
     async deletePost(id) { return await req("posts", "DELETE", `?id=eq.${encodeURIComponent(id)}`); },
     /* 6. statuses */
+   async followUser(followerId, followingId) {
+  return await req("followers", "POST", "", {
+    follower_id: followerId,
+    following_id: followingId
+  });
+},
+async unfollowUser(followerId, followingId) {
+  return await req(
+    "followers",
+    "DELETE",
+    `?follower_id=eq.${encodeURIComponent(followerId)}&following_id=eq.${encodeURIComponent(followingId)}`
+  );
+},
     async createStatus(stObj) { return await req("statuses", "POST", "", stObj); },
     async listStatuses() { return await req("statuses", "GET", "?order=id.desc&limit=100"); },
     /* 7. messages */
