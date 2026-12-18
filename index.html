@@ -651,24 +651,7 @@ function like(id,b){
   b.classList.toggle('on',nowLiked);
   b.querySelector('span').textContent=fmt(newCount);
 }
-function fol(u){
-  if(u===D.me.handle)return;
-  const nowFollowing=!D.follow[u];
-  D.follow[u]=nowFollowing;
-  if(nowFollowing)pushN(`Ou kounye a swiv ${u}`);
-  if(window.JBHAS_SB?.isConfigured()){
-    const meId=D.me.id||D.me.handle;
-    const target=D.users?.[u];
-    const targetId=target?.id||u;
-    if(nowFollowing){
-      window.JBHAS_SB.followUser(meId,targetId).catch(e=>console.error("FOLLOW ERR:",e));
-    }else{
-      window.JBHAS_SB.unfollowUser(meId,targetId).catch(e=>console.error("UNFOLLOW ERR:",e));
-    }
-  }
-  save();
-  renderAll();
-}
+function fol(u){if(u===D.me.handle)return;const nowFollowing=!D.follow[u];D.follow[u]=nowFollowing;if(nowFollowing)pushN(`Ou kounye a swiv ${u}`);if(window.JBHAS_SB?.isConfigured()){const meId=D.me.id||D.me.handle;const targetId=D.users?.[u]?.id||u;if(nowFollowing){window.JBHAS_SB.followUser(meId,targetId).catch(e=>console.error("FOLLOW ERR:",e));}else{window.JBHAS_SB.unfollowUser(meId,targetId).catch(e=>console.error("UNFOLLOW ERR:",e));}}save();renderAll()}
 function pfol(u){fol(u);profile(u)}
 function sv(id){D.saved[id]=!D.saved[id];save();renderAll();toast(D.saved[id]?'Videyo sove':'Retire nan sove')}
 function replayPost(id){
