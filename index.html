@@ -394,7 +394,7 @@ window.JBHAS_SB = (() => {
   });
 },
 async unfollowUser(followerId, followingId) {
-  return await req(F
+  return await req(
     "followers",
     "DELETE",
     `?follower_id=eq.${encodeURIComponent(followerId)}&following_id=eq.${encodeURIComponent(followingId)}`
