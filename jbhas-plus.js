@@ -276,7 +276,35 @@ function smart(){
   };
 }
 
-function init(){installOverride();topBtn();hint();patchFollowers();smart()}
+/* Stori ak foto: sove foto a nan Storage, epi repare stori ki gen imaj vid */
+function fixStatus(){
+  const X=window.JBHAS_SB;if(!X||X._fs)return;X._fs=true;
+  const ols=X.listStatuses;
+  X.listStatuses=async function(){
+    const r=await ols.apply(X,arguments);
+    try{
+      if(r&&r.ok&&Array.isArray(r.data)){
+        r.data.forEach(x=>{const s=D.status.find(y=>String(y.id)===String(x.id));if(s&&!s.src&&x.media_url)s.src=x.media_url});
+        D.status=D.status.filter(s=>s.kind==='text'||s.src);
+      }
+    }catch{}
+    return r;
+  };
+  const oAdd=window.stAdd;
+  window.stAdd=async function(o){
+    try{
+      if(o&&o.kind==='img'&&String(o.src||'').startsWith('data:')&&X.isConfigured()){
+        toast('Ap voye foto statu a…');
+        const blob=await (await fetch(o.src)).blob();
+        const up=await X.uploadMedia(blob,'statuses');
+        if(up.ok&&up.publicUrl)o.src=up.publicUrl;
+      }
+    }catch{}
+    return oAdd(o);
+  };
+}
+
+function init(){installOverride();topBtn();hint();patchFollowers();smart();fixStatus()}
 /* Script defer yo (camera-filters.js, followers.js) mache anvan DOMContentLoaded, kidonk nou pase dènye */
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 window.addEventListener('load',installOverride);
