@@ -148,7 +148,40 @@ function installOverride(){
   };
 }
 
-function init(){installOverride();topBtn();hint()}
+/* Followers -> Supabase (rezoud id yo an uuid anvan ensèsyon an) */
+function patchFollowers(){
+  const X=window.JBHAS_SB;if(!X||X._fp)return;X._fp=true;
+  const base=SB_URL.replace(/\/+$/,'').replace(/\/rest\/v1$/,'');
+  const HD={'Content-Type':'application/json',apikey:SB_ANON_KEY,Authorization:'Bearer '+SB_ANON_KEY};
+  const isId=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s));
+  const fail=m=>{toast(m);return{ok:false,errorMsg:m}};
+  async function toId(x){
+    if(isId(x))return x;
+    const h=String(x);
+    const l=(D.profiles||[]).find(p=>String(p.handle).toLowerCase()===h.toLowerCase());
+    if(l&&l.id)return l.id;
+    try{
+      const r=await fetch(`${base}/rest/v1/profiles?select=id,handle&handle=eq.${encodeURIComponent(h)}`,{headers:HD});
+      const j=await r.json();if(Array.isArray(j)&&j[0]&&j[0].id)return j[0].id;
+    }catch{}
+    return null;
+  }
+  X.followUser=async(a,b)=>{
+    const f=await toId(a),t=await toId(b);
+    if(!f)return fail('Konekte sou yon kont reyèl anvan ou swiv moun');
+    if(!t)return{ok:false,errorMsg:'demo'};
+    const r=await fetch(`${base}/rest/v1/followers`,{method:'POST',headers:Object.assign({Prefer:'return=representation'},HD),body:JSON.stringify({follower_id:f,following_id:t})});
+    if(!r.ok){const e=await r.text();return fail('Followers Supabase: '+e.slice(0,140))}
+    return{ok:true};
+  };
+  X.unfollowUser=async(a,b)=>{
+    const f=await toId(a),t=await toId(b);if(!f||!t)return{ok:false};
+    const r=await fetch(`${base}/rest/v1/followers?follower_id=eq.${f}&following_id=eq.${t}`,{method:'DELETE',headers:HD});
+    return{ok:r.ok};
+  };
+}
+
+function init(){installOverride();topBtn();hint();patchFollowers()}
 /* Script defer yo (camera-filters.js, followers.js) mache anvan DOMContentLoaded, kidonk nou pase dènye */
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 window.addEventListener('load',installOverride);
