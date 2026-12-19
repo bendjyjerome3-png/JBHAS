@@ -1,7 +1,7 @@
 /* JBHAS MONETIZE — règleman, kondisyon, pwogrè ak Boost vizibilite pou kreyatè elijib */
 (function(){
 /* ===== REGLAJ: chanje chif sa yo si ou vle ===== */
-const RULES={followers:100,posts:5,views:1000};   /* kondisyon pou aktive monetization */
+const RULES={followers:500,posts:50,views:10000};   /* kondisyon pou aktive monetization */
 const BOOST_RATIO=2;                               /* 2 videyo kreyatè Boost pou chak 1 videyo nòmal nan feed la */
 /* ============================================== */
 
@@ -18,7 +18,6 @@ const st=document.createElement('style');st.textContent=css;document.head.append
 const baseUrl=()=>SB_URL.replace(/\/+$/,'').replace(/\/rest\/v1$/,'');
 const HD=()=>({apikey:SB_ANON_KEY,Authorization:'Bearer '+SB_ANON_KEY});
 
-/* konte abone reyèl nan Supabase (tablo followers) + abone tès lokal */
 async function fans(){
   let n=D.myFans||0;
   try{
@@ -87,7 +86,7 @@ window.acceptMonetize=window.mzAccept; /* ansyen bouton yo pase tou pa verifikas
 
 /* ---------- Boost: kreyatè elijib parèt pi souvan nan feed ---------- */
 function rank(){
-  const t=v=>Number(v.id)||0,hot=v=>isEligible(v.user)||Date.now()-t(v)<120000; /* videyo ki fèk pibliye a rete anwo tou */
+  const t=v=>Number(v.id)||0,hot=v=>isEligible(v.user)||Date.now()-t(v)<120000;
   const live=VIDS.filter(v=>v.live),rest=VIDS.filter(v=>!v.live).sort((a,b)=>t(b)-t(a));
   const B=rest.filter(hot),N=rest.filter(v=>!hot(v)),out=[];
   let bi=0,ni=0,c=0;
