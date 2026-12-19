@@ -1,7 +1,7 @@
 /* JBHAS MONETIZE v2 — aplikasyon an plizyè etap, kondisyon sevè, peryòd verifikasyon ak Boost vizibilite */
 (function(){
 /* ===== REGLAJ: chanje chif sa yo si ou vle ===== */
-const RULES={days:7,posts:20,activeDays:5,views:10000,likes:500,comments:20,followers:1000,bio:30};
+const RULES={days:7,posts:20,activeDays:5,views:10000,likes:500,comments:200,followers:1000,bio:30};
 const SEND_PHONE=true;   /* mete false si ou pa vle nimewo peman an ale nan Supabase */
 const BOOST_RATIO=2;     /* 2 videyo kreyatè Boost pou chak 1 videyo nòmal nan feed la */
 /* ============================================== */
@@ -22,7 +22,6 @@ const RULES_TXT=[
  'Mwen se moun ki kreye videyo ak kontni mwen pibliye yo (yo orijinal, mwen pa kopye lòt moun).',
  'Mwen pa pral achte fo abone, fo views, fo like oswa itilize bot.',
  'Mwen pral respekte lwa yo ak règ kominote a: pa gen kontni ilegal, vyolan, ofansif oswa ki move pou timoun.',
- 'Mwen konprann ke JBHAS pran 70% sou kado yo ak 50% sou etwal yo, epi mwen resevwa rès la.',
  'Mwen konprann ke JBHAS ka retire Monetization ak Boost si mwen vyole règ yo.',
  'Tout enfòmasyon mwen bay yo vre, epi nimewo peman an se pa m.'
 ];
