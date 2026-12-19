@@ -156,7 +156,7 @@ function draw(s,replace){
     <button class="btn" id="mzBtn" disabled onclick="mzSubmit()">📨 Soumèt demann Monetization</button>`}
     <div class="card"><b>🚀 Vizibilite (Boost)</b><br>Lè Monetization ou aktif, sistèm nan pataje videyo ou yo bay plis moun:
       <ul class="mz-list"><li>Videyo ou yo monte pi wo nan feed <b>Pou ou</b>.</li><li>Pou chak videyo nòmal, ${BOOST_RATIO} videyo kreyatè Boost parèt.</li><li>Ou jwenn yon badge 🚀 BOOST.</li></ul></div>
-    <div class="card"><b>💎 Kijan ou touche</b><ul class="mz-list"><li>Kado: <b>30%</b> pou ou. Etwal: <b>50%</b> pou ou.</li><li>Retrè minimòm: <b>${htg(CFG.MIN_WD)}</b> (NatCash / MonCash).</li></ul></div>
+    <div class="card"><b>💎 Retrè lajan</b><ul class="mz-list"><li>Retrè minimòm: <b>${htg(CFG.MIN_WD)}</b> (NatCash / MonCash).</li></ul></div>
     ${s.pro?'':`<button class="btn ads-btn" onclick="activatePro()">🚀 Aktive Kont Pwofesyonèl</button>`}
     <button class="btn alt" onclick="monetizeSheet(true)">🔄 Verifye ankò</button>`,replace===true);
   refresh();
