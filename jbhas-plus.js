@@ -21,27 +21,21 @@ const css=`
 nav button{transition:transform .2s,color .2s}nav button:active{transform:scale(.88)}
 nav button:hover{color:var(--text)}nav button em{display:inline-block;transition:transform .25s}nav button:active em{transform:translateY(-3px) scale(1.2)}
 nav .plus{animation:pulseGlow 2.6s ease-in-out infinite;transition:transform .2s}nav .plus:active{transform:scale(.9) rotate(90deg)}
-.side>*{animation:popIn .5s ease both}.side>*:nth-child(2){animation-delay:.05s}.side>*:nth-child(3){animation-delay:.1s}.side>*:nth-child(4){animation-delay:.15s}.side>*:nth-child(5){animation-delay:.2s}.side>*:nth-child(6){animation-delay:.25s}.side>*:nth-child(7){animation-delay:.3s}.side>*:nth-child(8){animation-delay:.35s}
-.side .av{box-shadow:0 0 0 0 #3de0c588;animation:popIn .5s ease both,pulseRing 2.4s infinite}
+.side .av{box-shadow:0 0 0 0 #3de0c588;animation:pulseRing 2.4s infinite}
 @keyframes pulseRing{0%{box-shadow:0 0 0 0 #3de0c588}70%{box-shadow:0 0 0 12px #3de0c500}100%{box-shadow:0 0 0 0 #3de0c500}}
 .side .lk.on em{animation:popIn .4s ease}
-.info{animation:slideUp .6s ease both}
 .live{animation:pulseGlow 1.6s infinite}
 .ring{background-size:200% 200%;animation:aurora 4s ease infinite}
-.sb{animation:popIn .5s ease both}.sb:nth-child(2){animation-delay:.06s}.sb:nth-child(3){animation-delay:.12s}.sb:nth-child(4){animation-delay:.18s}.sb:nth-child(5){animation-delay:.24s}
 .sheet{box-shadow:0 -10px 40px #000a;transition:transform .35s cubic-bezier(.2,.9,.25,1)}
-#sb>*{animation:slideUp .4s ease both}
-#sb>*:nth-child(2){animation-delay:.04s}#sb>*:nth-child(3){animation-delay:.08s}#sb>*:nth-child(4){animation-delay:.12s}#sb>*:nth-child(5){animation-delay:.16s}#sb>*:nth-child(6){animation-delay:.2s}#sb>*:nth-child(7){animation-delay:.24s}#sb>*:nth-child(n+8){animation-delay:.28s}
 .btn,.r,.chip,.outro-btn{position:relative;overflow:hidden;transition:transform .15s,filter .2s}
 .btn:active,.chip:active,.outro-btn:active{transform:scale(.96)}.r:active{background:#fff1}
 .btn:hover{filter:brightness(1.12)}
-.gg button{transition:transform .2s,box-shadow .2s;animation:popIn .45s ease both}.gg button:active{transform:scale(.9)}
+.gg button{transition:transform .2s,box-shadow .2s}.gg button:active{transform:scale(.9)}
 .gg button:hover{transform:translateY(-3px);box-shadow:0 6px 16px #0006}
 .card{transition:transform .2s}.card:active{transform:scale(.99)}
 .tl{transition:transform .2s}.tl:active{transform:scale(.95)}
 .pst b{background:linear-gradient(90deg,#fff,#3de0c5);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .ph .ava,.ph-av-wrap .ava{box-shadow:0 0 0 3px #0e0a1f,0 0 0 5px #ff5c7a,0 0 24px #ff5c7a66;animation:spinIn .6s ease}
-.bub{animation:popIn .3s ease both}
 .toast{box-shadow:0 8px 24px #0007}
 .rip{position:absolute;border-radius:50%;background:#ffffff55;width:40px;height:40px;margin:-20px 0 0 -20px;transform:scale(0);animation:ripple .6s ease-out;pointer-events:none}
 .jb-heart{position:absolute;z-index:80;font-size:44px;pointer-events:none;animation:riseHeart 1.1s ease-out forwards}
@@ -52,6 +46,18 @@ nav .plus{animation:pulseGlow 2.6s ease-in-out infinite;transition:transform .2s
 .jb-top{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:7;width:40px;height:40px;border-radius:50%;background:#000a;border:1px solid #fff3;display:none;place-items:center;font-size:18px;animation:popIn .3s ease}
 .jb-top.on{display:grid}
 .dl-link{display:block;word-break:break-all;text-align:center;color:var(--accent2);font-weight:700;text-decoration:none;padding:6px}
+
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.35) rotate(-8deg)}100%{transform:scale(1)}}
+@keyframes bumpI{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.55)}100%{transform:translateX(-50%) scale(1)}}
+.jb-bump em{display:inline-block;animation:bump .45s ease}.tabs .jb-bump{animation:bump .4s ease}.av i.jb-bump{animation:bumpI .45s ease}
+.side{gap:7px}.side button{min-width:40px;font-size:11px}.side button em{font-size:22px}
+.av{width:40px;height:40px;margin-bottom:6px}.av i{width:17px;height:17px;line-height:17px;font-size:12px;bottom:-8px}
+nav button{font-size:10px}nav button em{font-size:19px}nav .plus{width:48px;height:32px;font-size:22px}.wal{font-size:12px}
+.jb-top{left:14px;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 112px)}
+.jb-seek{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 68px);z-index:6;display:none;align-items:center;gap:8px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;background:#000a;padding:6px 12px;border-radius:14px;backdrop-filter:blur(6px)}
+.jb-seek.show{display:flex;animation:popIn .25s ease}
+.jb-seek input{flex:1;margin:0;padding:0;height:20px;background:none;border:0;accent-color:var(--accent);touch-action:none}
+.jb-seek span{min-width:34px;text-align:center}
 @media(prefers-reduced-motion:reduce){.app::before,.logo,.wal,nav .plus,.live,.ring,.side .av{animation:none!important}}
 `;
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
@@ -166,22 +172,111 @@ function patchFollowers(){
     }catch{}
     return null;
   }
-  X.followUser=async(a,b)=>{
+  const doFollow=async(a,b)=>{
     const f=await toId(a),t=await toId(b);
     if(!f)return fail('Konekte sou yon kont reyèl anvan ou swiv moun');
     if(!t)return{ok:false,errorMsg:'demo'};
+    const ex=await fetch(`${base}/rest/v1/followers?select=id&follower_id=eq.${f}&following_id=eq.${t}`,{headers:HD}).then(r=>r.json()).catch(()=>[]);
+    if(Array.isArray(ex)&&ex.length)return{ok:true,dup:true};
     const r=await fetch(`${base}/rest/v1/followers`,{method:'POST',headers:Object.assign({Prefer:'return=representation'},HD),body:JSON.stringify({follower_id:f,following_id:t})});
     if(!r.ok){const e=await r.text();return fail('Followers Supabase: '+e.slice(0,140))}
-    return{ok:true};
+    toast('✅ Followers sove sou Supabase');return{ok:true};
   };
-  X.unfollowUser=async(a,b)=>{
+  const fl={};
+  X.followUser=(a,b)=>{X._last=Date.now();const k=a+'|'+b;return fl[k]||(fl[k]=doFollow(a,b).finally(()=>setTimeout(()=>{delete fl[k]},4000)))};
+  X.unfollowUser=async(a,b)=>{X._last=Date.now();
     const f=await toId(a),t=await toId(b);if(!f||!t)return{ok:false};
     const r=await fetch(`${base}/rest/v1/followers?follower_id=eq.${f}&following_id=eq.${t}`,{method:'DELETE',headers:HD});
     return{ok:r.ok};
   };
 }
 
-function init(){installOverride();topBtn();hint();patchFollowers()}
+
+function smart(){
+  const RA=window.renderAll;let lastSig=null;
+  const sig=()=>{try{return JSON.stringify([TAB,D.me.handle,(D.me.avatar||'').length,D.set,all().map(p=>[p.id,p.likes,!!D.liked[p.id],!!D.saved[p.id],(D.com[p.id]||[]).length,!!D.follow[p.user]]),D.status.map(s=>s.id),Object.keys(D.sseen).length,D.stars])}catch{return Math.random()}};
+  /* Pa re-rann tout feed la si anyen pa chanje (videyo a pa kanpe ankò) */
+  window.renderAll=function(){
+    const s=sig();
+    if(s===lastSig&&document.querySelector('#feed .post')){const w=document.getElementById('wal');if(w)w.textContent='💎 '+num(D.wallet);badge();return}
+    lastSig=s;
+    const pv=[...document.querySelectorAll('#feed .post')].map(p=>[p.dataset.id,p.querySelector('video')]).find(x=>x[1]&&!x[1].paused);
+    const id=pv&&pv[0],t=pv?pv[1].currentTime:0;
+    RA();
+    if(id){const nv=document.querySelector(`#feed .post[data-id="${id}"] video`);if(nv){const go=()=>{try{nv.currentTime=t}catch{}};nv.readyState>0?go():nv.addEventListener('loadedmetadata',go,{once:true})}}
+  };
+  const quiet=fn=>(...a)=>{const o=window.renderAll;window.renderAll=function(){const w=document.getElementById('wal');if(w)w.textContent='💎 '+num(D.wallet);badge()};try{return fn(...a)}finally{window.renderAll=o}};
+  /* Ti + a: chanje sèlman ti kòb la, pa tout ekran an */
+  const ofol=window.fol;
+  window.fol=function(u){
+    const t0=Date.now(),was=!!D.follow[u];
+    quiet(ofol)(u);
+    const now=!!D.follow[u];
+    document.querySelectorAll('#feed .post').forEach(p=>{if((p.querySelector('.user span')||{}).textContent===u){const i=p.querySelector('.av i');if(i)i.textContent=now?'✓':'+'}});
+    lastSig=sig();
+    const X=window.JBHAS_SB;
+    if(was!==now&&X&&X.isConfigured()&&!isFake(u)&&u!==D.me.handle){
+      if(!D.me.loggedIn)toast('Konekte sou yon kont pou followers yo sove sou Supabase');
+      else setTimeout(()=>{if(!(X._last>=t0))(now?X.followUser:X.unfollowUser)(D.me.handle,u)},1200);
+    }
+  };
+  const osv=window.sv;
+  window.sv=function(id){
+    quiet(osv)(id);
+    const b=document.querySelector(`#feed .post[data-id="${id}"] button[onclick="sv('${id}')"]`);
+    if(b){b.classList.toggle('on',!!D.saved[id]);const em=b.querySelector('em');if(em)em.textContent=D.saved[id]?'🔖':'📑'}
+    lastSig=sig();
+  };
+  /* Se sèlman bouton ou klike a ki anime */
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('.side button,nav button:not(.plus),.tabs button,.av i');if(!b)return;
+    b.classList.remove('jb-bump');void b.offsetWidth;b.classList.add('jb-bump');setTimeout(()=>b.classList.remove('jb-bump'),500);
+  });
+  /* Ba pou avanse / retounen videyo: yon klik parèt, yon klik disparèt */
+  const mm=t=>{t=Math.max(0,Math.floor(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+  function upd(p){
+    const b=p.querySelector('.jb-seek'),v=p.querySelector('video');if(!b||!v||!v.duration)return;
+    if(!b._drag)b.querySelector('input').value=v.currentTime/v.duration*1000;
+    b.querySelector('.a').textContent=mm(v.currentTime);b.querySelector('.r').textContent='-'+mm(v.duration-v.currentTime);
+  }
+  function seekBar(p){
+    let b=p.querySelector('.jb-seek');if(b)return b;
+    b=document.createElement('div');b.className='jb-seek';
+    b.innerHTML='<span class="a">0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Avanse videyo"><span class="r">-0:00</span>';
+    const v=p.querySelector('video'),rg=b.querySelector('input');
+    rg.addEventListener('input',()=>{if(v.duration){v.currentTime=rg.value/1000*v.duration;upd(p)}});
+    rg.addEventListener('pointerdown',()=>{b._drag=1});
+    ['pointerup','pointercancel','change'].forEach(ev=>rg.addEventListener(ev,()=>{b._drag=0}));
+    p.appendChild(b);return b;
+  }
+  document.addEventListener('click',e=>{if(e.target.closest('.jb-seek'))e.stopPropagation()},true);
+  document.addEventListener('click',e=>{
+    const p=e.target.closest('.post');if(!p||e.target.closest('.side,.user,.ad-cta,.outro,.jb-seek')||!p.querySelector('video'))return;
+    seekBar(p).classList.toggle('show');upd(p);
+  });
+  document.addEventListener('timeupdate',e=>{const p=e.target.closest&&e.target.closest('.post');if(p)upd(p)},true);
+  /* Stori: tout stori yon moun nan yon sèl dosye, epi li kontinye ak stori zanmi yo */
+  const oOpen=window.openSt;
+  window.openSt=function(u){
+    const by={};active().forEach(s=>(by[s.user]=by[s.user]||[]).push(s));
+    const me=D.me.handle,seen=x=>by[x].every(s=>D.sseen[s.id]);
+    const others=Object.keys(by).filter(x=>x!==u&&x!==me).sort((x,y)=>seen(x)-seen(y));
+    SV.q=[u,...others];SV.qi=0;oOpen(u);
+  };
+  const load=u=>{SV.l=active().filter(s=>s.user===u).sort((a,b)=>a.ts-b.ts)};
+  window.stNext=function(){
+    SV.i++;if(SV.i<SV.l.length)return showSt();
+    if(SV.q&&SV.qi+1<SV.q.length){SV.qi++;load(SV.q[SV.qi]);const f=SV.l.findIndex(s=>!D.sseen[s.id]);SV.i=f<0?0:f;return showSt()}
+    closeSt();
+  };
+  window.stPrev=function(){
+    if(SV.i>0){SV.i--;return showSt()}
+    if(SV.q&&SV.qi>0){SV.qi--;load(SV.q[SV.qi]);SV.i=Math.max(0,SV.l.length-1)}
+    showSt();
+  };
+}
+
+function init(){installOverride();topBtn();hint();patchFollowers();smart()}
 /* Script defer yo (camera-filters.js, followers.js) mache anvan DOMContentLoaded, kidonk nou pase dènye */
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 window.addEventListener('load',installOverride);
