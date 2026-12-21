@@ -1,7 +1,7 @@
 /* JBHAS AUTH — koneksyon ak Google + kòd imèl (Supabase Auth). Yon sèl fichye, pa touche index.html */
 (function(){
 if(window.__jbauth)return;window.__jbauth=1;
-const REQUIRE_LOGIN=true;   /* true = pesonn pa antre nan sit la san li pa konekte */
+const REQUIRE_LOGIN=false;   /* true = pesonn pa antre nan sit la san li pa konekte */
 const SBJS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
 const PEND='jb_auth_pending';
 const $=s=>document.querySelector(s);
@@ -207,6 +207,31 @@ function check(){
   c.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='SIGNED_IN'||ev==='INITIAL_SESSION'))onSession(s)});
   const {data}=await c.auth.getSession();
   if(data&&data.session)onSession(data.session);
+})();
+ const need=k=>showAuth(true,t(k));
+const oPacks=window.packs,oWd=window.wd;
+window.packs=function(){if(!D.me.loggedIn)return need('needBuy');return oPacks&&oPacks.apply(this,arguments)};
+window.wd=function(){if(!D.me.loggedIn)return need('needWd');return oWd&&oWd.apply(this,arguments)};
+function ensureGuest(){
+  if(D.me.loggedIn)return;
+  if(!D.guest||!/^@envite\w+$/.test(D.guest))D.guest='@envite'+Math.random().toString(36).slice(2,6);
+  if(D.me.handle!==D.guest){D.me.handle=D.guest;D.me.name='Vizitè JBHAS';save()}
+}
+ensureGuest();setInterval(ensureGuest,1500);
+(function viewsFix(){
+  const X=window.JBHAS_SB;if(!X||typeof X.updatePost!=='function'||X._vf)return;X._vf=true;
+  const o=X.updatePost;let rpcOk=true;
+  X.updatePost=async function(id,patch){
+    const ks=patch?Object.keys(patch):[];
+    if(rpcOk&&ks.length===1&&ks[0]==='views'){
+      try{
+        const r=await fetch(`${base()}/rest/v1/rpc/increment_views`,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},HD()),body:JSON.stringify({pid:String(id)})});
+        if(r.ok)return{ok:true,data:null};
+        if(r.status===404||r.status===400)rpcOk=false;
+      }catch{}
+    }
+    return o.apply(this,arguments);
+  };
 })();
 setTimeout(check,1500);setInterval(check,2000);
 })();
