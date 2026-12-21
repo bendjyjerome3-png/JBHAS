@@ -199,12 +199,14 @@ window.logoutUser=function(){
 function check(){
   if(classic&&!$('#sheet').classList.contains('open'))classic=false;
   if(!REQUIRE_LOGIN||D.me.loggedIn||classic||!D.lang||handling||$('#jbWel')||$('#jbAu'))return;
-  if(/access_token|error_description/.test(location.hash)&&Date.now()-startT<6000)return;
+  if((/access_token|error_description/.test(location.hash)||/[?&](code|error)=/.test(location.search))&&Date.now()-startT<10000)return;
   showAuth(false);
 }
 (async function init(){
   const c=await client();if(!c)return;
   c.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='SIGNED_IN'||ev==='INITIAL_SESSION'))onSession(s)});
+  const {data}=await c.auth.getSession();
+  if(data&&data.session)onSession(data.session);
 })();
 setTimeout(check,1500);setInterval(check,2000);
 })();
