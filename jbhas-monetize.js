@@ -152,7 +152,7 @@ function draw(s,replace){
     <div class="card"><span class="mz-step">ETAP 3</span><br><b>📜 Règ pou aksepte</b><span class="muted"> (aksepte yo tout)</span>
       ${RULES_TXT.map((t,i)=>sw(D.mz.rules[i],`mzTog(this,'r',${i})`,t)).join('')}</div>
     <div class="card"><span class="mz-step">ETAP 4</span><br><b>🔐 Konfime ak modpas ou</b>
-      <input id="mzPw" type="password" placeholder="Modpas kont ou" maxlength="40"></div>
+      ${(D.accounts.find(a=>a.handle===me)||{}).pass?'<input id="mzPw" type="password" placeholder="Modpas kont ou" maxlength="40">':'<div class="muted">✅ Kont ou verifye ak imèl / Google.</div>'}</div>
     <button class="btn" id="mzBtn" disabled onclick="mzSubmit()">📨 Soumèt demann Monetization</button>`}
     <div class="card"><b>🚀 Vizibilite (Boost)</b><br>Lè Monetization ou aktif, sistèm nan pataje videyo ou yo bay plis moun:
       <ul class="mz-list"><li>Videyo ou yo monte pi wo nan feed <b>Pou ou</b>.</li><li>Pou chak videyo nòmal, ${BOOST_RATIO} videyo kreyatè Boost parèt.</li><li>Ou jwenn yon badge 🚀 BOOST.</li></ul></div>
@@ -171,8 +171,8 @@ window.mzSubmit=async function(){
   const me=D.me.handle,s=await stats(),c=checks(s),f=fstate(),F=D.mz.form;
   if(!c.every(x=>x.ok)||f.done!==f.total)return toast('Ou poko fini tout etap yo');
   const pw=(document.getElementById('mzPw')||{}).value||'',acc=D.accounts.find(a=>a.handle===me);
-  if(!pw)return toast('Antre modpas ou pou konfime');
-  if(!acc||acc.pass!==pw)return toast('Modpas la pa kòrèk');
+  if(!acc)return toast('Kont pa jwenn');
+  if(acc.pass){if(!pw)return toast('Antre modpas ou pou konfime');if(acc.pass!==pw)return toast('Modpas la pa kòrèk')}
   const body={id:Date.now(),by_handle:me,full_name:F.name.trim(),phone:SEND_PHONE?String(F.phone||'').trim():'',method:F.method,status:'pending',created_at:Date.now()};
   const r=await rq('POST','',body);
   if(!r.ok)return toast('Erè demann lan: '+String(r.err).slice(0,110));
