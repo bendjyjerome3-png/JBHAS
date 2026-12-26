@@ -160,7 +160,7 @@ function patchFollowers(){
   const base=SB_URL.replace(/\/+$/,'').replace(/\/rest\/v1$/,'');
   const HD={'Content-Type':'application/json',apikey:SB_ANON_KEY,Authorization:'Bearer '+SB_ANON_KEY};
   const isId=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s));
-  const fail=m=>{toast(m);return{ok:false,errorMsg:m}};
+  const fail=m=>{toast(m);try{X.state.lastError='[followers] '+m}catch{}return{ok:false,errorMsg:m}};
   async function toId(x){
     if(isId(x))return x;
     const h=String(x);
